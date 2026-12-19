@@ -1,11 +1,21 @@
 import { propertyPresets } from '@blocksuite/data-view/property-presets';
 
 import { createdTimeColumnConfig } from './created-time/cell-renderer.js';
+import { iconColumnConfig } from './icon/cell-renderer.js';
 import { linkColumnConfig } from './link/cell-renderer.js';
+import {
+  relationColumnConfig,
+  reverseRelationColumnConfig,
+} from './relation/cell-renderer.js';
+import { relationFilterColumnConfig } from './relation-filter/cell-renderer.js';
 import { richTextColumnConfig } from './rich-text/cell-renderer.js';
+import { rollupColumnConfig } from './rollup/cell-renderer.js';
 import { titleColumnConfig } from './title/cell-renderer.js';
 
 export * from './converts.js';
+export * from './relation/resolve.js';
+export * from './relation-filter/compute.js';
+export * from './rollup/compute.js';
 const {
   checkboxPropertyConfig,
   datePropertyConfig,
@@ -26,4 +36,9 @@ export const databaseBlockProperties = {
   richTextColumnConfig,
   titleColumnConfig,
   createdTimeColumnConfig,
+  iconColumnConfig,
+  relationColumnConfig,
+  reverseRelationColumnConfig,
+  relationFilterColumnConfig,
+  rollupColumnConfig,
 };
