@@ -25,7 +25,7 @@ Findings from testing 0001 against the code on `fork/main` (7a8276d):
 
 Column-level config
 
-- [ ] AC1: Given a `relation` property, when the user opens its property menu (table header, also the virtual table and mobile header), then it offers "Linked database" with the databases on the page except the own one, the current one marked.
+- [ ] AC1: Given a `relation` property, when the user opens its property menu (table header, virtual table header, mobile header, and the field menu of the row detail panel, which is how kanban cards are edited), then it offers "Linked database" with the databases on the page except the own one, the current one marked.
 - [ ] AC2: When a user changes the type of a property to `relation` or adds a new `relation` property, then the "Linked database" menu opens right away, so a new relation is bound before its first cell is edited.
 - [ ] AC3: The cell picker no longer contains a database select. A cell of a relation without a target shows a short hint that the linked database is set in the property menu.
 - [ ] AC4: Retargeting a relation that has stored links asks for confirmation ("N links will be removed") before it clears the cells. Retargeting stays one undo step, as in 0001.
@@ -40,6 +40,14 @@ Two-way relation
 - [ ] AC10: Deleting the reverse property only removes the two-way display (same as switching AC6 off); the relation and its links stay. Deleting the relation removes its reverse property, as in 0001.
 - [ ] AC11: The reverse property can be renamed and hidden like any other property; filters, sorts, rollups and filtered relations keep working on it (they already resolve both directions in 0001).
 - [ ] AC12: With the flag `enable_database_relation` off, existing relation and reverse cells still render their links; editing them from both sides keeps working (0001 already keeps values visible with the flag off; the flag only gates the "add property" menu).
+
+Kanban
+
+- [ ] AC13: On a kanban card, relation and reverse cells open the same row picker as in the table (same cell renderer), and the property config of AC1, AC5 and AC6 is reachable from the field menu of the card's detail panel.
+
+Languages
+
+- [ ] AC14: Every user-facing string added by the relation feature (0001 and this spec: menu items, hints, confirmation, picker texts, chip fallbacks such as "Untitled", the rollup calculation names, the experimental flag's name and description) is translated in English and German and follows the app language. A missing German key falls back to English.
 
 ## Design
 
@@ -87,6 +95,16 @@ setReverseLinks(store, source, sourcePropertyId, targetRowId, nextSourceRowIds)
 
 computes the added and removed source rows, and in one `store.transact` appends or removes `targetRowId` in each affected source row's stored array (dropping orphan ids on the way, as `toggle` does today). `reverse-define.ts` keeps `setValue` as a no-op, so pastes and generic updates still cannot store anything on the reverse side; the picker calls the write path directly.
 
+### Translations
+
+BlockSuite has no i18n today: the whole upstream database UI ("Hide In View", "Number Format", ...) is hard-coded English, also in a German app. Only the app shell around it is translated through `@affine/i18n`. So German for the relation feature needs a bridge, built the same way as the cross-doc service:
+
+- `blocksuite/affine/shared/src/services/`: a small `DatabaseRelationI18nService` interface (`t(key, params?)`), with an English fallback implementation inside BlockSuite so tests and the playground work without the app.
+- `packages/frontend/core`: provides the implementation with `I18n.t`, keys under `com.affine.database.relation.*` in `packages/frontend/i18n/src/resources/en.json` and `de.json`.
+- The flag's display name and description in `constant.ts` move from plain text to i18n keys.
+
+Translating the rest of the upstream database UI is out of scope; it would touch many upstream files.
+
 ## Fit with stage 2 (cross-doc)
 
 - Column config: the "Linked database" menu later lists databases from other docs (from the doc-database index, pattern `doc-database-backlinks.ts`) and stores the optional `targetDocId` from 0001's stage 2 note. The menu item is the natural place for that search; a select inside every cell would not have been.
@@ -109,7 +127,10 @@ Fork-owned:
 Upstream files touched:
 
 - `data-view/src/core/property/renderer.ts`: optional `menuItems`
-- `data-view/src/view-presets/table/{pc/header/database-header-column.ts, pc-virtual/group/top/header/single-column-header.ts, mobile/column-header.ts}`: one spread each
+- `data-view/src/view-presets/table/{pc/header/database-header-column.ts, pc-virtual/group/top/header/single-column-header.ts, mobile/column-header.ts}`, `data-view/src/core/detail/field.ts`: one spread each
+- `shared/src/services/index.ts`: export of the i18n service interface
+- `packages/frontend/core`: provide the i18n service; `modules/feature-flag/constant.ts`: i18n keys for the flag
+- `packages/frontend/i18n/src/resources/{en.json,de.json}`: new keys
 
 ## Tests
 
@@ -118,15 +139,18 @@ Upstream files touched:
 | AC1, AC5 | Unit (menu config built from `menuItems`) | `relation.unit.spec.ts` |
 | AC4, AC6, AC7, AC9, AC10, AC12 | Unit | same file |
 | AC8 | Unit, property-based over random edit sequences | same file |
-| AC2, AC3, AC11 | Manual, plus Playwright screenshots like stage 1 | `yarn dev -p @affine/web` |
+| AC14 | Unit (every key used exists in `en.json` and `de.json`) | same file |
+| AC2, AC3, AC11, AC13 | Manual, plus Playwright screenshots like stage 1 | `yarn dev -p @affine/web` |
 
 ## Open questions
 
-- AC5: move rollup and filtered relation config into the property menu in this spec too, or only relation now? Proposed: all three, same hook, otherwise the inconsistency stays.
-- AC6 default: two-way on by default for new relations (proposed, matches what stage 1 does today) or off?
-- Kanban and other view types: they have their own property menus. Proposed: table only in this spec, others later.
+- Grouping a kanban board by a relation property is not covered; later if needed.
 
 ## Decisions
 
 | Date | Decision | Rationale |
 | ---- | -------- | --------- |
+| 2026-12-19 | Rollup and filtered relation config move to the property menu as well | Alex; same hook, otherwise the inconsistency stays |
+| 2026-12-19 | Two-way on by default for new relations | Alex; matches stage 1 behaviour |
+| 2026-12-19 | Kanban included via the row detail field menu | Alex; one more upstream line, cell picker already shared |
+| 2026-12-19 | Relation strings in English and German via an i18n bridge service | Alex; BlockSuite itself has no i18n |
