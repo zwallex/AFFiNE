@@ -1,6 +1,6 @@
 # 0002: Column-level relation config and two-way relations
 
-Status: draft
+Status: agreed
 Stage: 1b (between stage 1 same-doc and stage 2 cross-doc)
 
 ## Goal
@@ -150,6 +150,7 @@ Upstream files touched:
 
 | Date | Decision | Rationale |
 | ---- | -------- | --------- |
+| 2026-12-19 | Spec approved by Alex | |
 | 2026-12-19 | Rollup and filtered relation config move to the property menu as well | Alex; same hook, otherwise the inconsistency stays |
 | 2026-12-19 | Two-way on by default for new relations | Alex; matches stage 1 behaviour |
 | 2026-12-19 | Kanban included via the row detail field menu | Alex; one more upstream line, cell picker already shared |
