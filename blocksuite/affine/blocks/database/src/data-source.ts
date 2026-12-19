@@ -35,6 +35,12 @@ import {
   databasePropertyConverts,
 } from './properties/index.js';
 import {
+  RELATION_TYPE,
+  type RelationPropertyData,
+  removeReverseProperty,
+  resolveLinkedRows,
+} from './properties/relation/resolve.js';
+import {
   addProperty,
   copyCellsByProperty,
   deleteRows,
@@ -48,6 +54,7 @@ import {
   updateProperty,
   updateView,
 } from './utils/block-utils.js';
+import { getDatabase } from './utils/database-lookup.js';
 import {
   databaseBlockViewConverts,
   databaseBlockViewMap,
@@ -107,6 +114,16 @@ export class DatabaseBlockDataSource extends DataSourceBase {
         }
         return model.text;
       },
+    },
+    // A reverse relation is derived, never stored. Routing it through here
+    // rather than through the cell renderer means filters, sorts and the
+    // column footer see the same value the cell shows, and the signals read
+    // while resolving make `cellValueGet` re-run on their own.
+    'relation-reverse': {
+      valueSet: () => {},
+      valueGet: (rowId: string, propertyId: string) =>
+        resolveLinkedRows(this._model.store, this._model, rowId, propertyId)
+          ?.rowIds ?? [],
     },
   };
 
@@ -425,8 +442,18 @@ export class DatabaseBlockDataSource extends DataSourceBase {
     this.doc.captureSync();
     const index = this._model.props.columns.findIndex(v => v.id === id);
     if (index < 0) return;
+    const column = this._model.props.columns[index];
 
     this.doc.transact(() => {
+      // A relation takes its other half with it, rather than leaving the
+      // target database a reverse column for a pairing that is gone.
+      if (column?.type === RELATION_TYPE) {
+        const target = getDatabase(
+          this._model.store,
+          (column.data as Partial<RelationPropertyData>).targetDatabaseId
+        );
+        if (target) removeReverseProperty(this._model, id, target);
+      }
       this._model.props.columns = this._model.props.columns.filter(
         (_, i) => i !== index
       );
