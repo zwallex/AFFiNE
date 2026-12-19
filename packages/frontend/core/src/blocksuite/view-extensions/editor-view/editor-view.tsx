@@ -16,6 +16,7 @@ import type { TemplateResult } from 'lit';
 import { z } from 'zod';
 
 import { patchForAudioEmbedView } from './audio/audio-view';
+import { patchDatabaseRelationI18n } from './database-relation-i18n';
 import { buildDocDisplayMetaExtension } from './display-meta';
 import { patchDocModeService } from './doc-mode-service';
 import { patchDocUrlExtensions } from './doc-url';
@@ -108,6 +109,7 @@ export class AffineEditorViewExtension extends ViewExtensionProvider<AffineEdito
         patchFileSizeLimitExtension(framework),
         buildDocDisplayMetaExtension(framework),
         patchForAudioEmbedView(reactToLit),
+        patchDatabaseRelationI18n(),
       ])
       .register(patchDocUrlExtensions(framework))
       .register(patchQuickSearchService(framework));

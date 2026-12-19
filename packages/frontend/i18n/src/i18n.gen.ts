@@ -6907,6 +6907,166 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.settings.workspace.experimental-features.enable-database-attachment-note.description"](): string;
     /**
+      * `Database relations and rollups`
+      */
+    ["com.affine.settings.workspace.experimental-features.enable-database-relation.name"](): string;
+    /**
+      * `Link rows between databases on the same page, see and edit the link from both sides, roll up and filter linked rows, and give rows an icon.`
+      */
+    ["com.affine.settings.workspace.experimental-features.enable-database-relation.description"](): string;
+    /**
+      * `Linked database`
+      */
+    ["com.affine.database.relation.linked-database"](): string;
+    /**
+      * `Not set`
+      */
+    ["com.affine.database.relation.linked-database.not-set"](): string;
+    /**
+      * `No other database on this page`
+      */
+    ["com.affine.database.relation.linked-database.none"](): string;
+    /**
+      * `Show on {{database}}`
+      */
+    ["com.affine.database.relation.show-on"](options: {
+        readonly database: string;
+    }): string;
+    /**
+      * `Untitled`
+      */
+    ["com.affine.database.relation.untitled"](): string;
+    /**
+      * `Set the linked database in the property menu`
+      */
+    ["com.affine.database.relation.picker.no-target"](): string;
+    /**
+      * `That database has no rows yet`
+      */
+    ["com.affine.database.relation.picker.no-rows"](): string;
+    /**
+      * `Change linked database?`
+      */
+    ["com.affine.database.relation.retarget.title"](): string;
+    /**
+      * `1 link will be removed.`
+      */
+    ["com.affine.database.relation.retarget.message-one"](): string;
+    /**
+      * `{{count}} links will be removed.`
+      */
+    ["com.affine.database.relation.retarget.message-many"](options: {
+        readonly count: string;
+    }): string;
+    /**
+      * `Change`
+      */
+    ["com.affine.database.relation.retarget.confirm"](): string;
+    /**
+      * `Cancel`
+      */
+    ["com.affine.database.relation.retarget.cancel"](): string;
+    /**
+      * `Through relation`
+      */
+    ["com.affine.database.relation.through-relation"](): string;
+    /**
+      * `Add a relation property first`
+      */
+    ["com.affine.database.relation.add-relation-first"](): string;
+    /**
+      * `Roll up property`
+      */
+    ["com.affine.database.relation.rollup.property"](): string;
+    /**
+      * `Calculate`
+      */
+    ["com.affine.database.relation.rollup.calculate"](): string;
+    /**
+      * `Show as`
+      */
+    ["com.affine.database.relation.rollup.show-as"](): string;
+    /**
+      * `Number`
+      */
+    ["com.affine.database.relation.rollup.show-as.number"](): string;
+    /**
+      * `Bar`
+      */
+    ["com.affine.database.relation.rollup.show-as.bar"](): string;
+    /**
+      * `Count`
+      */
+    ["com.affine.database.relation.rollup.calc.count"](): string;
+    /**
+      * `Count checked`
+      */
+    ["com.affine.database.relation.rollup.calc.countChecked"](): string;
+    /**
+      * `Percent checked`
+      */
+    ["com.affine.database.relation.rollup.calc.percentChecked"](): string;
+    /**
+      * `Sum`
+      */
+    ["com.affine.database.relation.rollup.calc.sum"](): string;
+    /**
+      * `Average`
+      */
+    ["com.affine.database.relation.rollup.calc.avg"](): string;
+    /**
+      * `Min`
+      */
+    ["com.affine.database.relation.rollup.calc.min"](): string;
+    /**
+      * `Max`
+      */
+    ["com.affine.database.relation.rollup.calc.max"](): string;
+    /**
+      * `Where property`
+      */
+    ["com.affine.database.relation.filter.property"](): string;
+    /**
+      * `Condition`
+      */
+    ["com.affine.database.relation.filter.condition"](): string;
+    /**
+      * `Value`
+      */
+    ["com.affine.database.relation.filter.value"](): string;
+    /**
+      * `is checked`
+      */
+    ["com.affine.database.relation.filter.condition.checked"](): string;
+    /**
+      * `is not checked`
+      */
+    ["com.affine.database.relation.filter.condition.unchecked"](): string;
+    /**
+      * `is not empty`
+      */
+    ["com.affine.database.relation.filter.condition.notEmpty"](): string;
+    /**
+      * `is empty`
+      */
+    ["com.affine.database.relation.filter.condition.empty"](): string;
+    /**
+      * `is at least`
+      */
+    ["com.affine.database.relation.filter.condition.gte"](): string;
+    /**
+      * `is below`
+      */
+    ["com.affine.database.relation.filter.condition.lt"](): string;
+    /**
+      * `Add icon`
+      */
+    ["com.affine.database.relation.icon.add"](): string;
+    /**
+      * `Change icon`
+      */
+    ["com.affine.database.relation.icon.change"](): string;
+    /**
       * `Todo Block Query`
       */
     ["com.affine.settings.workspace.experimental-features.enable-block-query.name"](): string;

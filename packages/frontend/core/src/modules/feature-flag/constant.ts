@@ -251,9 +251,10 @@ export const AFFINE_FLAGS = {
   enable_database_relation: {
     category: 'blocksuite',
     bsFlag: 'enable_database_relation',
-    displayName: 'Database relations and rollups',
+    displayName:
+      'com.affine.settings.workspace.experimental-features.enable-database-relation.name',
     description:
-      'Link rows between databases on the same page, see the link from both sides, roll up and filter linked rows, and give rows an icon.',
+      'com.affine.settings.workspace.experimental-features.enable-database-relation.description',
     configurable: true,
     defaultState: false,
   },
