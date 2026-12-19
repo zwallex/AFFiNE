@@ -1,40 +1,40 @@
-# NNNN: <Titel>
+# NNNN: <Title>
 
-Status: Entwurf | abgestimmt | umgesetzt
-Etappe: <0-4 laut Umsetzungsplan>
+Status: draft | agreed | implemented
+Stage: <0-4 from the implementation plan>
 
-## Ziel
+## Goal
 
-Ein bis drei Sätze: Was kann der Nutzer danach, was vorher nicht ging?
+One to three sentences: what can the user do afterwards that they could not do before?
 
-## Nicht-Ziele
+## Non-goals
 
 - ...
 
-## Akzeptanzkriterien
+## Acceptance criteria
 
-- [ ] AK1: Gegeben ..., wenn ..., dann ...
-- [ ] AK2: ...
+- [ ] AC1: Given ..., when ..., then ...
+- [ ] AC2: ...
 
-## Datenmodell
+## Data model
 
-Neue Property-Typen, `data`-Schema, Zellwert-Schema, was gespeichert und was berechnet wird.
+New property types, `data` schema, cell value schema, what is stored and what is computed.
 
-## Betroffene Dateien
+## Affected files
 
 - `blocksuite/affine/blocks/database/src/properties/...`
 
 ## Tests
 
-| AK  | Testart | Datei |
-| --- | ------- | ----- |
-| AK1 | Unit    | ...   |
+| AC  | Test type | File |
+| --- | --------- | ---- |
+| AC1 | Unit      | ...  |
 
-## Offene Fragen
+## Open questions
 
 - ...
 
-## Entscheidungen
+## Decisions
 
-| Datum | Entscheidung | Begründung |
-| ----- | ------------ | ---------- |
+| Date | Decision | Rationale |
+| ---- | -------- | --------- |

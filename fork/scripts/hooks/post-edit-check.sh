@@ -21,7 +21,7 @@ fi
 
 "${Y[@]}" oxfmt --write "$file" >/dev/null 2>&1
 if ! out="$("${Y[@]}" oxlint --deny-warnings "$file" 2>&1)"; then
-  echo "oxlint meldet Probleme in $file:" >&2
+  echo "oxlint reported problems in $file:" >&2
   echo "$out" | tail -40 >&2
   exit 2
 fi

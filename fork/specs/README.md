@@ -1,5 +1,5 @@
 # Specs
 
-Eine Datei pro Feature, nummeriert: `0001-database-relation-mvp.md`, `0002-...`. Vorlage: [TEMPLATE.md](TEMPLATE.md).
+One file per feature, numbered: `0001-database-relation-mvp.md`, `0002-...`. Template: [TEMPLATE.md](TEMPLATE.md).
 
-Eine Spec gilt als abgestimmt, wenn Alex sie freigegeben hat. Code ohne abgestimmte Spec wird nicht nach `fork/main` gemergt.
+A spec counts as agreed once Alex has approved it. Code without an agreed spec is not merged into `fork/main`.

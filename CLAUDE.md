@@ -1,7 +1,7 @@
 @AGENTS.md
 
-## Claude-spezifisch
+## Claude-specific
 
-- Features nach dem Ablauf des Skills `feature-zyklus`: Spec, Plan, Tests zuerst, Umsetzung, Belege, Review.
-- Nach jeder Dateiänderung läuft ein Hook (`.claude/settings.json`), der die geänderte Datei formatiert und lintet. Meldet er Fehler, zuerst diese beheben.
-- Große Suchen im Monorepo (über 1.000 Pakete) gezielt auf `blocksuite/affine/` und `packages/frontend/core/src/` eingrenzen.
+- Build features following the `feature-zyklus` skill: spec, plan, tests first, implementation, evidence, review.
+- After every file change a hook (`.claude/settings.json`) formats and lints the changed file. If it reports errors, fix those first.
+- Scope large searches in the monorepo (over 1,000 packages) to `blocksuite/affine/` and `packages/frontend/core/src/`.

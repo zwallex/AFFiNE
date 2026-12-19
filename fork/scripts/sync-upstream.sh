@@ -11,7 +11,7 @@ branch="sync/${date_tag}"
 git remote get-url upstream >/dev/null 2>&1 || git remote add upstream "$UPSTREAM_URL"
 
 if [ -n "$(git status --porcelain)" ]; then
-  echo "Arbeitsverzeichnis nicht sauber, bitte erst committen oder stashen." >&2
+  echo "Working tree not clean, commit or stash first." >&2
   exit 1
 fi
 
@@ -23,8 +23,8 @@ git push origin canary
 
 git checkout -B "$branch" origin/fork/main
 if git merge --no-ff -m "chore(fork): merge upstream canary ${date_tag}" canary; then
-  echo "Merge ohne Konflikte. Weiter: git push -u origin ${branch} und PR nach fork/main öffnen."
+  echo "Merged without conflicts. Next: git push -u origin ${branch} and open a PR into fork/main."
 else
-  echo "Konflikte im Merge. Lösen, committen, dann git push -u origin ${branch} und PR nach fork/main." >&2
+  echo "Merge conflicts. Resolve, commit, then git push -u origin ${branch} and open a PR into fork/main." >&2
   exit 2
 fi

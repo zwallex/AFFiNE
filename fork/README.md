@@ -1,36 +1,36 @@
-# Arbeitsweise im Fork
+# Working in this fork
 
-Dieser Fork erweitert AFFiNE um Datenbank-Relationen (Relation, Rollup, Lookup). Hintergrund und Etappenplan: [Recherche und Umsetzungsplan](https://claude.ai/artifact/WM7xFLwMQTwj5HwEkevYDK).
+This fork adds database relations (relation, rollup, lookup) to AFFiNE.
 
-## Branch-Modell
+## Branch model
 
-| Branch             | Zweck                                                                             | Regeln                                                                                                                 |
-| ------------------ | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `canary`           | Spiegel von `toeverything/AFFiNE:canary`                                          | Nie direkt committen. Aktualisieren mit „Sync fork“ auf GitHub oder `fork/scripts/sync-upstream.sh`.                   |
-| `fork/main`        | Integrationsstand: Upstream plus unsere Features. Daraus wird gebaut und deployt. | Nur per PR. Upstream kommt per Merge von `canary` herein (kein Rebase, damit Deploy-Historie stabil bleibt).           |
-| `feat/<thema>`     | Ein Feature, z. B. `feat/database-relation`                                       | Von `fork/main` abzweigen, PR nach `fork/main`, Squash oder saubere Commit-Folge.                                      |
-| `upstream/<thema>` | Optional: Feature für einen PR an Upstream                                        | Von `canary` abzweigen, nur die Feature-Commits per `cherry-pick`, ohne `fork/`, `AGENTS.md`, `CLAUDE.md`, `.claude/`. |
+| Branch             | Purpose                                                                                | Rules                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `canary`           | Mirror of `toeverything/AFFiNE:canary`                                                 | Never commit directly. Update with "Sync fork" on GitHub or `fork/scripts/sync-upstream.sh`.                        |
+| `fork/main`        | Integration branch: upstream plus our features. Builds and deployments come from here. | PRs only. Upstream comes in by merging `canary` (no rebase, so the deployment history stays stable).                |
+| `feat/<topic>`     | One feature, e.g. `feat/database-relation`                                             | Branch off `fork/main`, PR into `fork/main`, squash or a clean commit series.                                       |
+| `upstream/<topic>` | Optional: a feature prepared as a PR to upstream                                       | Branch off `canary`, `cherry-pick` only the feature commits, without `fork/`, `AGENTS.md`, `CLAUDE.md`, `.claude/`. |
 
-## Ablauf eines Features
+## Feature workflow
 
-1. Spec in `fork/specs/NNNN-<thema>.md` aus [specs/TEMPLATE.md](specs/TEMPLATE.md) anlegen und abstimmen.
-2. Branch `feat/<thema>` von `fork/main`.
-3. Tests zuerst, dann Umsetzung, hinter Feature-Flag `enable_database_relation`.
-4. PR nach `fork/main` mit Belegen (Ausgabe von Tests, Lint, Typecheck). CI: `.github/workflows/fork-ci.yml`.
-5. Nach Merge: Lernpunkte als Regel in `AGENTS.md`, als Test oder als Hook festhalten.
+1. Write a spec in `fork/specs/NNNN-<topic>.md` from [specs/TEMPLATE.md](specs/TEMPLATE.md) and get it agreed.
+2. Create `feat/<topic>` from `fork/main`.
+3. Tests first, then the implementation, behind the feature flag `enable_database_relation`.
+4. Open a PR into `fork/main` with evidence (output of tests, lint, typecheck). CI: `.github/workflows/fork-ci.yml`.
+5. After the merge: turn lessons learned into a rule in `AGENTS.md`, a test or a hook.
 
-## Upstream-Sync
+## Upstream sync
 
 ```bash
-fork/scripts/sync-upstream.sh          # holt upstream/canary, aktualisiert canary, merged in fork/main auf Branch sync/<datum>
+fork/scripts/sync-upstream.sh   # fetches upstream/canary, updates canary, merges into fork/main on branch sync/<date>
 ```
 
-Das Skript pusht nichts nach `fork/main`, sondern legt einen Branch `sync/<datum>` an. Konflikte dort lösen, PR nach `fork/main`, CI abwarten.
+The script never pushes to `fork/main`; it creates a branch `sync/<date>`. Resolve conflicts there, open a PR into `fork/main`, wait for CI.
 
-## Upstream-PRs
+## Upstream PRs
 
-Upstream verlangt eine unterschriebene CLA (<https://cla-assistant.io/toeverything/AFFiNE>), Conventional-Commit-Titel und für größere Features vorher eine Abstimmung per Discussion. Autor-E-Mail jedes Commits muss mit einem GitHub-Konto verknüpft sein, das die CLA unterschrieben hat.
+Upstream requires a signed CLA (<https://cla-assistant.io/toeverything/AFFiNE>), Conventional Commit titles and, for larger features, prior agreement in a GitHub Discussion. The author email of every commit must be linked to a GitHub account that has signed the CLA.
 
-## GitHub Actions im Fork
+## GitHub Actions in the fork
 
-Die Upstream-Workflows (`build-test.yml`, `release*.yml`, `copilot-*.yml`, `build-images.yml`) brauchen Upstream-Secrets und große Runner. Im Fork unter **Actions** einzeln deaktivieren („Disable workflow“) und nur `Fork CI` aktiv lassen. Die Dateien selbst nicht ändern, sonst gibt es Merge-Konflikte beim Sync.
+The upstream workflows (`build-test.yml`, `release*.yml`, `copilot-*.yml`, `build-images.yml`) need upstream secrets and large runners. Disable them one by one under **Actions** in the fork ("Disable workflow") and keep only `Fork CI` active. Do not edit the files themselves, or every sync will conflict.
