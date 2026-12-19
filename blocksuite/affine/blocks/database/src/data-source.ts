@@ -34,6 +34,7 @@ import {
   databaseBlockProperties,
   databasePropertyConverts,
 } from './properties/index.js';
+import { isPropertyTypeOffered } from './properties/relation/feature.js';
 import {
   RELATION_TYPE,
   type RelationPropertyData,
@@ -231,7 +232,10 @@ export class DatabaseBlockDataSource extends DataSourceBase {
 
   propertyMetas$ = computed<PropertyMetaConfig[]>(() => {
     return this.allPropertyMetas$.value.filter(
-      v => !v.config.fixed && !v.config.hide
+      v =>
+        !v.config.fixed &&
+        !v.config.hide &&
+        isPropertyTypeOffered(this._model.store, v.type)
     );
   });
 

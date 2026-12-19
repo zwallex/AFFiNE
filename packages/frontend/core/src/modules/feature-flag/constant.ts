@@ -248,6 +248,15 @@ export const AFFINE_FLAGS = {
     configurable: isCanaryBuild,
     defaultState: false,
   },
+  enable_database_relation: {
+    category: 'blocksuite',
+    bsFlag: 'enable_database_relation',
+    displayName: 'Database relations and rollups',
+    description:
+      'Link rows between databases on the same page, see the link from both sides, roll up and filter linked rows, and give rows an icon.',
+    configurable: true,
+    defaultState: false,
+  },
   enable_setting_subpage_animation: {
     category: 'affine',
     displayName: 'Enable Setting Subpage Animation',
