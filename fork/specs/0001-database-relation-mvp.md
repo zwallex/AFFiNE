@@ -1,6 +1,6 @@
 # 0001: Database relations, rollups and filtered relations (same doc)
 
-Status: draft
+Status: agreed
 Stage: 1
 
 ## Goal
@@ -69,7 +69,6 @@ The UI flows (picking a target database, toggling linked rows, configuring a rol
 
 ## Open questions
 
-- Row icon (#15630) is not a relation feature, but relation chips use it. It is kept and put behind the same flag. Alternative: drop it and show chips without icons.
 - Playwright E2E for the relation picker and rollup config: in this stage or later?
 - Deployment target for testing (self-hosted Hetzner or desktop) is still open.
 
@@ -80,3 +79,4 @@ The UI flows (picking a target database, toggling linked rows, configuring a rol
 | 2026-12-19 | Start same-doc; data model stays open for cross-doc                         | Alex, stage plan                                                     |
 | 2026-12-19 | Take the upstream stack as is, one squashed commit per PR, author preserved | Mature code with review fixes; minimal own changes on upstream files |
 | 2026-12-19 | One flag for relation, rollup, filtered relation and icon                   | They only make sense together                                        |
+| 2026-12-19 | Spec approved by Alex; keep the row icon (#15630) behind the same flag      | Relation chips show row icons                                        |
