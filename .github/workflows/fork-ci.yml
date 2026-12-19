@@ -1,0 +1,44 @@
+name: Fork CI
+
+# Lightweight checks for the fork. Upstream workflows stay disabled in the
+# fork's Actions settings (see fork/README.md).
+on:
+  pull_request:
+    branches:
+      - fork/main
+  push:
+    branches:
+      - fork/main
+  workflow_dispatch:
+
+concurrency:
+  group: fork-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, typecheck, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node
+        with:
+          electron-install: false
+          full-cache: true
+      - name: i18n codegen
+        run: yarn affine @affine/i18n build
+      - name: oxlint
+        run: yarn lint:ox
+      - name: oxfmt
+        run: |
+          git checkout .yarnrc.yml
+          yarn lint:format
+      - name: Typecheck
+        run: yarn typecheck
+      - name: Unit tests (data-view, database)
+        run: yarn vitest --run --project '*data-view*' --project '*database*' --passWithNoTests

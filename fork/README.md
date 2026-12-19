@@ -1,0 +1,36 @@
+# Working in this fork
+
+This fork adds database relations (relation, rollup, lookup) to AFFiNE.
+
+## Branch model
+
+| Branch             | Purpose                                                                                | Rules                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `canary`           | Mirror of `toeverything/AFFiNE:canary`                                                 | Never commit directly. Update with "Sync fork" on GitHub or `fork/scripts/sync-upstream.sh`.                        |
+| `fork/main`        | Integration branch: upstream plus our features. Builds and deployments come from here. | PRs only. Upstream comes in by merging `canary` (no rebase, so the deployment history stays stable).                |
+| `feat/<topic>`     | One feature, e.g. `feat/database-relation`                                             | Branch off `fork/main`, PR into `fork/main`, squash or a clean commit series.                                       |
+| `upstream/<topic>` | Optional: a feature prepared as a PR to upstream                                       | Branch off `canary`, `cherry-pick` only the feature commits, without `fork/`, `AGENTS.md`, `CLAUDE.md`, `.claude/`. |
+
+## Feature workflow
+
+1. Write a spec in `fork/specs/NNNN-<topic>.md` from [specs/TEMPLATE.md](specs/TEMPLATE.md) and get it agreed.
+2. Create `feat/<topic>` from `fork/main`.
+3. Tests first, then the implementation, behind the feature flag `enable_database_relation`.
+4. Open a PR into `fork/main` with evidence (output of tests, lint, typecheck). CI: `.github/workflows/fork-ci.yml`.
+5. After the merge: turn lessons learned into a rule in `AGENTS.md`, a test or a hook.
+
+## Upstream sync
+
+```bash
+fork/scripts/sync-upstream.sh   # fetches upstream/canary, updates canary, merges into fork/main on branch sync/<date>
+```
+
+The script never pushes to `fork/main`; it creates a branch `sync/<date>`. Resolve conflicts there, open a PR into `fork/main`, wait for CI.
+
+## Upstream PRs
+
+Upstream requires a signed CLA (<https://cla-assistant.io/toeverything/AFFiNE>), Conventional Commit titles and, for larger features, prior agreement in a GitHub Discussion. The author email of every commit must be linked to a GitHub account that has signed the CLA.
+
+## GitHub Actions in the fork
+
+The upstream workflows (`build-test.yml`, `release*.yml`, `copilot-*.yml`, `build-images.yml`) need upstream secrets and large runners. Disable them one by one under **Actions** in the fork ("Disable workflow") and keep only `Fork CI` active. Do not edit the files themselves, or every sync will conflict.
