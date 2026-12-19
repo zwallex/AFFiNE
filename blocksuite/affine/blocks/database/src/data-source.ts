@@ -40,6 +40,7 @@ import {
   removeReverseProperty,
   resolveLinkedRows,
 } from './properties/relation/resolve.js';
+import { computeRelationFilter } from './properties/relation-filter/compute.js';
 import { computeRollup } from './properties/rollup/compute.js';
 import {
   addProperty,
@@ -124,6 +125,16 @@ export class DatabaseBlockDataSource extends DataSourceBase {
       valueSet: () => {},
       valueGet: (rowId: string, propertyId: string) =>
         computeRollup(this._model.store, this._model, rowId, propertyId),
+    },
+    'relation-filter': {
+      valueSet: () => {},
+      valueGet: (rowId: string, propertyId: string) =>
+        computeRelationFilter(
+          this._model.store,
+          this._model,
+          rowId,
+          propertyId
+        ),
     },
     'relation-reverse': {
       valueSet: () => {},
