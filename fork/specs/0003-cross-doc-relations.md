@@ -1,6 +1,6 @@
 # 0003: Relations to databases in other docs
 
-Status: draft
+Status: agreed
 Stage: 2 (cross-doc)
 
 ## Goal
@@ -117,7 +117,7 @@ Each doc has its own undo history. A write that lands in the other doc cannot be
 - Writes into the other doc (reverse property added or removed there, AC8, AC11; source cells changed from a reverse cell, AC9) are one transaction in that doc and undoable there, not with Ctrl+Z here.
 - Retargeting or deleting a relation that has a reverse property in another doc therefore writes two docs: one undo step in each. If the second write fails, the leftover reverse property shows nothing (the pairing check in `resolveLinkedRows` already handles that) and the user can delete it.
 
-This is the main behaviour difference to same-doc relations; see open question 1.
+This is the main behaviour difference to same-doc relations (decided 2026-12-19, see Decisions).
 
 ### Candidate list in the menu
 
@@ -182,11 +182,13 @@ Upstream files touched:
 
 ## Open questions
 
-1. Undo: a write into the other doc (reverse property, edits from a reverse cell) is undoable only in that doc. Proposed: accept and document it. Alternative: make reverse cells of a cross-doc relation read-only, so this doc never writes the other one except for the reverse property. That would give up part of two-way editing across docs.
-2. Two-way default across docs: proposed on, as for same-doc (0002). It adds a property to a database on another page, which someone else may be looking at. Alternative: off by default for cross-doc targets, switchable in the menu.
-3. Candidate list without a query: proposed own page first, then 20 databases from recently updated docs. Alternative: only databases on this page plus docs linked from this page, the rest only via search.
+- None open. Chip navigation to the other doc is a follow-up spec.
 
 ## Decisions
 
-| Date | Decision | Rationale |
-| ---- | -------- | --------- |
+| Date       | Decision | Rationale |
+| ---------- | -------- | --------- |
+| 2026-12-19 | Spec approved by Alex | |
+| 2026-12-19 | Undo: writes into the other doc are undoable only in that doc; reverse cells stay editable across docs | Alex; keeps full two-way editing, documented behaviour |
+| 2026-12-19 | Two-way is on by default for cross-doc targets too | Alex; same behaviour as same-doc relations |
+| 2026-12-19 | Candidate list without a query: databases on this page first, then 20 from recently updated docs | Alex; useful without typing, search covers the rest |
