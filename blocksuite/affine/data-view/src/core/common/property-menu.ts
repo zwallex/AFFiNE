@@ -51,6 +51,10 @@ export const typeConfig = (property: Property) => {
                       return;
                     }
                     property.typeSet?.(config.type);
+                    // A type with its own settings keeps the menu open, so
+                    // they show up right away below the type.
+                    if (config.renderer.menuItems) return false;
+                    return;
                   },
                 });
               }),
@@ -58,6 +62,11 @@ export const typeConfig = (property: Property) => {
           ],
         },
       }),
+      // Type-specific settings, right below the type they belong to. Dynamic,
+      // so they follow a type change while the menu is open.
+      menu.dynamic(
+        () => property.meta$.value?.renderer.menuItems?.(property) ?? []
+      ),
     ],
   });
 };

@@ -41,9 +41,10 @@ export const toRelationRow = (
   };
 };
 
-export const renderRelationChip = (row: RelationRow) => html`<span
-  class="${relationChipStyle}"
->
+export const renderRelationChip = (
+  row: RelationRow,
+  untitled: string
+) => html`<span class="${relationChipStyle}">
   <span class="${relationChipIconStyle}">${row.icon}</span>
-  <span class="${relationChipTitleStyle}">${row.title || 'Untitled'}</span>
+  <span class="${relationChipTitleStyle}">${row.title || untitled}</span>
 </span>`;

@@ -66,6 +66,9 @@ export const relationPickerStyle = css({
 export const relationPickerRowStyle = css({
   display: 'flex',
   alignItems: 'center',
+  justifyContent: 'flex-start',
+  width: '100%',
+  textAlign: 'left',
   gap: '6px',
   padding: '2px 4px',
   borderRadius: '4px',
@@ -75,22 +78,10 @@ export const relationPickerRowStyle = css({
   },
 });
 
-export const relationPickerHeaderStyle = css({
+export const relationPickerCheckStyle = css({
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: '8px',
-  padding: '2px 4px 6px',
-  borderBottom: `1px solid ${cssVarV2('layer/insideBorder/border')}`,
-  color: cssVarV2('text/secondary'),
-  fontSize: '12px',
-});
-
-export const relationSelectStyle = css({
-  maxWidth: '60%',
-  border: `1px solid ${cssVarV2('layer/insideBorder/border')}`,
-  borderRadius: '4px',
-  backgroundColor: cssVarV2('layer/background/primary'),
-  color: cssVarV2('text/primary'),
-  fontSize: '12px',
+  flexShrink: 0,
+  fontSize: '16px',
+  color: cssVarV2('icon/primary'),
 });

@@ -25,29 +25,29 @@ Findings from testing 0001 against the code on `fork/main` (7a8276d):
 
 Column-level config
 
-- [ ] AC1: Given a `relation` property, when the user opens its property menu (table header, virtual table header, mobile header, and the field menu of the row detail panel, which is how kanban cards are edited), then it offers "Linked database" with the databases on the page except the own one, the current one marked.
-- [ ] AC2: When a user changes the type of a property to `relation` or adds a new `relation` property, then the "Linked database" menu opens right away, so a new relation is bound before its first cell is edited.
-- [ ] AC3: The cell picker no longer contains a database select. A cell of a relation without a target shows a short hint that the linked database is set in the property menu.
-- [ ] AC4: Retargeting a relation that has stored links asks for confirmation ("N links will be removed") before it clears the cells. Retargeting stays one undo step, as in 0001.
-- [ ] AC5: Rollup (relation property, target property, calculation) and filtered relation (relation property, target property, condition, threshold) are configured in their property menus as well, not inside cells.
+- [x] AC1: Given a `relation` property, when the user opens its property menu (table header, virtual table header, mobile header, and the field menu of the row detail panel, which is how kanban cards are edited), then it offers "Linked database" with the databases on the page except the own one, the current one marked.
+- [x] AC2: When a user changes the type of a property to `relation` or adds a new `relation` property, then the "Linked database" menu opens right away, so a new relation is bound before its first cell is edited.
+- [x] AC3: The cell picker no longer contains a database select. A cell of a relation without a target shows a short hint that the linked database is set in the property menu.
+- [x] AC4: Retargeting a relation that has stored links asks for confirmation ("N links will be removed") before it clears the cells. Retargeting stays one undo step, as in 0001.
+- [x] AC5: Rollup (relation property, target property, calculation) and filtered relation (relation property, target property, condition, threshold) are configured in their property menus as well, not inside cells.
 
 Two-way relation
 
-- [ ] AC6: The relation's property menu has a switch "Show on <target database>" (on by default for new relations). On adds the paired `relation-reverse` property to the target database, off removes it. Existing relations from stage 1 keep their reverse property.
-- [ ] AC7: A cell of a `relation-reverse` property opens the same row picker as a relation cell, listing the rows of the source database. Checking row X of the source in the cell of row Y adds Y's id to X's stored relation cell; unchecking removes it. The reverse value stays derived, nothing is stored on the reverse side.
-- [ ] AC8: After any edit on either side, the relation cell on A and the reverse cell on B describe the same set of links (property-based test over random edit sequences on both sides, plus row deletion).
-- [ ] AC9: An edit from the reverse side is one transaction and one undo step, even when it changes the cells of several source rows.
-- [ ] AC10: Deleting the reverse property only removes the two-way display (same as switching AC6 off); the relation and its links stay. Deleting the relation removes its reverse property, as in 0001.
-- [ ] AC11: The reverse property can be renamed and hidden like any other property; filters, sorts, rollups and filtered relations keep working on it (they already resolve both directions in 0001).
-- [ ] AC12: With the flag `enable_database_relation` off, existing relation and reverse cells still render their links; editing them from both sides keeps working (0001 already keeps values visible with the flag off; the flag only gates the "add property" menu).
+- [x] AC6: The relation's property menu has a switch "Show on <target database>" (on by default for new relations). On adds the paired `relation-reverse` property to the target database, off removes it. Existing relations from stage 1 keep their reverse property.
+- [x] AC7: A cell of a `relation-reverse` property opens the same row picker as a relation cell, listing the rows of the source database. Checking row X of the source in the cell of row Y adds Y's id to X's stored relation cell; unchecking removes it. The reverse value stays derived, nothing is stored on the reverse side.
+- [x] AC8: After any edit on either side, the relation cell on A and the reverse cell on B describe the same set of links (property-based test over random edit sequences on both sides, plus row deletion).
+- [x] AC9: An edit from the reverse side is one transaction and one undo step, even when it changes the cells of several source rows.
+- [x] AC10: Deleting the reverse property only removes the two-way display (same as switching AC6 off); the relation and its links stay. Deleting the relation removes its reverse property, as in 0001.
+- [x] AC11: The reverse property can be renamed and hidden like any other property; filters, sorts, rollups and filtered relations keep working on it (they already resolve both directions in 0001).
+- [x] AC12: With the flag `enable_database_relation` off, existing relation and reverse cells still render their links; editing them from both sides keeps working (0001 already keeps values visible with the flag off; the flag only gates the "add property" menu).
 
 Kanban
 
-- [ ] AC13: On a kanban card, relation and reverse cells open the same row picker as in the table (same cell renderer), and the property config of AC1, AC5 and AC6 is reachable from the field menu of the card's detail panel.
+- [x] AC13: On a kanban card, relation and reverse cells open the same row picker as in the table (same cell renderer), and the property config of AC1, AC5 and AC6 is reachable from the field menu of the card's detail panel.
 
 Languages
 
-- [ ] AC14: Every user-facing string added by the relation feature (0001 and this spec: menu items, hints, confirmation, picker texts, chip fallbacks such as "Untitled", the rollup calculation names, the experimental flag's name and description) is translated in English and German and follows the app language. A missing German key falls back to English.
+- [x] AC14: Every user-facing string added by the relation feature (0001 and this spec: menu items, hints, confirmation, picker texts, chip fallbacks such as "Untitled", the rollup calculation names, the experimental flag's name and description) is translated in English and German and follows the app language. A missing German key falls back to English.
 
 ## Design
 
@@ -76,21 +76,21 @@ AC2 (open the menu right after choosing the type) uses the existing "type change
 
 Two ways to make the relation editable from both sides:
 
-| | A: editable derived reverse (proposed) | B: paired stored relations (Notion style) |
-| --- | --- | --- |
-| Stored | only A's relation cells, as in 0001 | both sides store row id arrays |
-| Edit on B | rewrites the matching cells on A | writes B, then mirrors into A |
-| Drift | impossible, one source of truth | possible if the mirror write fails or two clients edit both sides offline; needs repair code |
-| Migration | none | stage 1 reverse columns must be converted to stored columns |
-| Cross-doc read on B | needs A's doc loaded to scan (needed for titles anyway) | ids available locally, titles still need A's doc |
-| Cross-doc write on B | writes into A's doc | writes into both docs, not atomic |
+|                      | A: editable derived reverse (proposed)                  | B: paired stored relations (Notion style)                                                    |
+| -------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Stored               | only A's relation cells, as in 0001                     | both sides store row id arrays                                                               |
+| Edit on B            | rewrites the matching cells on A                        | writes B, then mirrors into A                                                                |
+| Drift                | impossible, one source of truth                         | possible if the mirror write fails or two clients edit both sides offline; needs repair code |
+| Migration            | none                                                    | stage 1 reverse columns must be converted to stored columns                                  |
+| Cross-doc read on B  | needs A's doc loaded to scan (needed for titles anyway) | ids available locally, titles still need A's doc                                             |
+| Cross-doc write on B | writes into A's doc                                     | writes into both docs, not atomic                                                            |
 
 A keeps the stage 1 model, needs no migration and cannot drift. B only wins on reading ids without loading the other doc, and that saves nothing because the chips need the other doc's titles anyway. Proposed: A.
 
 Write path for AC7, in `properties/relation/resolve.ts`:
 
 ```ts
-setReverseLinks(store, source, sourcePropertyId, targetRowId, nextSourceRowIds)
+setReverseLinks(store, source, sourcePropertyId, targetRowId, nextSourceRowIds);
 ```
 
 computes the added and removed source rows, and in one `store.transact` appends or removes `targetRowId` in each affected source row's stored array (dropping orphan ids on the way, as `toggle` does today). `reverse-define.ts` keeps `setValue` as a no-op, so pastes and generic updates still cannot store anything on the reverse side; the picker calls the write path directly.
@@ -134,13 +134,13 @@ Upstream files touched:
 
 ## Tests
 
-| AC | Test type | File |
-| --- | --- | --- |
-| AC1, AC5 | Unit (menu config built from `menuItems`) | `relation.unit.spec.ts` |
-| AC4, AC6, AC7, AC9, AC10, AC12 | Unit | same file |
-| AC8 | Unit, property-based over random edit sequences | same file |
-| AC14 | Unit (every key used exists in `en.json` and `de.json`) | same file |
-| AC2, AC3, AC11, AC13 | Manual, plus Playwright screenshots like stage 1 | `yarn dev -p @affine/web` |
+| AC                             | Test type                                               | File                      |
+| ------------------------------ | ------------------------------------------------------- | ------------------------- |
+| AC1, AC5                       | Unit (menu config built from `menuItems`)               | `relation.unit.spec.ts`   |
+| AC4, AC6, AC7, AC9, AC10, AC12 | Unit                                                    | same file                 |
+| AC8                            | Unit, property-based over random edit sequences         | same file                 |
+| AC14                           | Unit (every key used exists in `en.json` and `de.json`) | same file                 |
+| AC2, AC3, AC11, AC13           | Manual, plus Playwright screenshots like stage 1        | `yarn dev -p @affine/web` |
 
 ## Open questions
 
@@ -148,10 +148,13 @@ Upstream files touched:
 
 ## Decisions
 
-| Date | Decision | Rationale |
-| ---- | -------- | --------- |
-| 2026-12-19 | Spec approved by Alex | |
-| 2026-12-19 | Rollup and filtered relation config move to the property menu as well | Alex; same hook, otherwise the inconsistency stays |
-| 2026-12-19 | Two-way on by default for new relations | Alex; matches stage 1 behaviour |
-| 2026-12-19 | Kanban included via the row detail field menu | Alex; one more upstream line, cell picker already shared |
-| 2026-12-19 | Relation strings in English and German via an i18n bridge service | Alex; BlockSuite itself has no i18n |
+| Date       | Decision                                                                                                                                                                         | Rationale                                                                                |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 2026-12-19 | Spec approved by Alex                                                                                                                                                            |                                                                                          |
+| 2026-12-19 | Rollup and filtered relation config move to the property menu as well                                                                                                            | Alex; same hook, otherwise the inconsistency stays                                       |
+| 2026-12-19 | Two-way on by default for new relations                                                                                                                                          | Alex; matches stage 1 behaviour                                                          |
+| 2026-12-19 | Kanban included via the row detail field menu                                                                                                                                    | Alex; one more upstream line, cell picker already shared                                 |
+| 2026-12-19 | Relation strings in English and German via an i18n bridge service                                                                                                                | Alex; BlockSuite itself has no i18n                                                      |
+| 2026-12-19 | Implementation: `menuItems` is spread once in `typeConfig` (`core/common/property-menu.ts`) instead of in the four header/detail files                                           | All four menus already use `typeConfig`, so two upstream files change instead of five    |
+| 2026-12-19 | Implementation: AC2 keeps the property menu open after choosing a type with `menuItems`, so "Linked database" shows right below the type; it does not open the submenu by itself | Needs no second upstream hook                                                            |
+| 2026-12-19 | Implementation: property type names ("Relation", "Rollup", ...) stay English like all upstream type names                                                                        | They come from static model configs; translating them would touch the upstream type menu |

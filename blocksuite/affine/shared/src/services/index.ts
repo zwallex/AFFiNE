@@ -2,6 +2,7 @@ export * from './auto-clear-selection-service';
 export * from './block-meta-service';
 export * from './citation-service';
 export * from './comment-service';
+export * from './database-relation-i18n-service';
 export * from './doc-display-meta-provider';
 export * from './doc-display-meta-service';
 export * from './doc-mode-service';
