@@ -13,6 +13,8 @@ import { rollupColumnConfig } from './rollup/cell-renderer.js';
 import { titleColumnConfig } from './title/cell-renderer.js';
 
 export * from './converts.js';
+export * from './relation/edit.js';
+export * from './relation/i18n.js';
 export * from './relation/resolve.js';
 export * from './relation-filter/compute.js';
 export * from './rollup/compute.js';
