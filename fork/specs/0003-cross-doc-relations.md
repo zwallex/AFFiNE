@@ -1,6 +1,6 @@
 # 0003: Relations to databases in other docs
 
-Status: agreed (revision 2 of 2026-12-20 in review)
+Status: agreed (revision 2 approved 2026-12-20)
 Stage: 2 (cross-doc)
 
 ## Goal
@@ -243,4 +243,4 @@ Upstream files touched:
 | 2026-12-19 | Undo: writes into the other doc are undoable only in that doc; reverse cells stay editable across docs                                                                                                                                                                                             | Alex; keeps full two-way editing, documented behaviour |
 | 2026-12-19 | Two-way is on by default for cross-doc targets too                                                                                                                                                                                                                                                 | Alex; same behaviour as same-doc relations             |
 | 2026-12-19 | Candidate list without a query: databases on this page first, then 20 from recently updated docs                                                                                                                                                                                                   | Alex; useful without typing, search covers the rest    |
-| 2026-12-20 | Revision 2 after the 0004 rework: resolver in `properties/relation`, reference checks instead of model identity, service built like `TranslationService` and named `LinkedDatabaseService`, indexer search on `content`, dependants scan covers both sides of a pairing only, delivery in four PRs | Matches the reworked code; in review                   |
+| 2026-12-20 | Revision 2 after the 0004 rework: resolver in `properties/relation`, reference checks instead of model identity, service built like `TranslationService` and named `LinkedDatabaseService`, indexer search on `content`, dependants scan covers both sides of a pairing only, delivery in four PRs | Matches the reworked code; approved by Alex            |
