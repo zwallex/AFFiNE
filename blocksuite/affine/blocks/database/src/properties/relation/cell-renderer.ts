@@ -36,6 +36,7 @@ import { relationPropertyModelConfig } from './define.js';
 import { toggleReverseLink } from './edit.js';
 import { rowById } from './links.js';
 import { relationMenuItems } from './menu.js';
+import { linkedRowOpener } from './open-row.js';
 import { linkedDatabaseStatus, resolveLinkedRows } from './resolve.js';
 import { reverseRelationPropertyModelConfig } from './reverse-define.js';
 
@@ -136,12 +137,14 @@ abstract class RelationCellBase<
     const unavailable = this.unavailableText$.value;
     if (unavailable) return this.renderUnavailable(unavailable);
     const rows = this.linkedRows$.value;
-    if (rows.length === 0) return nothing;
+    const target = this.linked$.value?.target;
+    if (rows.length === 0 || !target) return nothing;
     const untitled = this.t('com.affine.database.relation.untitled');
+    const opener = linkedRowOpener(this.std, target);
     return repeat(
       rows,
       row => row.id,
-      row => renderRelationChip(row, untitled)
+      row => renderRelationChip(row, untitled, opener(row.id))
     );
   }
 

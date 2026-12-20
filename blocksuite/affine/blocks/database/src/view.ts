@@ -13,6 +13,7 @@ import { DatabaseConfigExtension } from './config';
 import { databaseSlashMenuConfig } from './configs/slash-menu.js';
 import { effects } from './effects';
 import { LinkedDatabaseWatcher } from './properties/relation/linked-database-watcher.js';
+import { RowLinkWatcher } from './row-link-watcher.js';
 
 const optionsSchema = z.object({
   configure: z
@@ -43,6 +44,7 @@ export class DatabaseViewExtension extends ViewExtensionProvider<DatabaseViewExt
       BlockViewExtension('affine:database', literal`affine-database`),
       SlashMenuConfigExtension('affine:database', databaseSlashMenuConfig),
       LinkedDatabaseWatcher,
+      RowLinkWatcher,
     ]);
     if (options) {
       context.register(

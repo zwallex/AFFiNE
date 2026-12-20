@@ -43,12 +43,14 @@ export {
   reverseDependants,
 } from './relation/lifecycle.js';
 export { LinkedDatabaseWatcher } from './relation/linked-database-watcher.js';
+export { openLinkedRow } from './relation/open-row.js';
 export {
   ensureReverseProperty,
   findReverseProperty,
   linkedDatabaseStatus,
   resolveLinkedRows,
 } from './relation/resolve.js';
+export { type RowOpener, RowOpenerIdentifier } from './relation/row-opener.js';
 export {
   computeRelationFilter,
   relationFilterFunctions,
