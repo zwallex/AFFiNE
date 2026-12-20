@@ -49,7 +49,7 @@ export class RelationFilterCell extends BaseCellRenderer<
     return ids
       .map(id => rowById(target, id))
       .filter((model): model is BlockModel => model != null)
-      .map(model => toRelationRow(target, model));
+      .map(model => toRelationRow(target, model, this.view.manager.dataSource));
   });
 
   override connectedCallback() {

@@ -3,6 +3,7 @@ import {
   DatabaseBlockDataSource,
   DatabaseBlockModelKey,
   databaseBlockProperties,
+  EditorHostKey,
   ensureReverseProperty,
   resolveLinkedRows,
   type ReverseRelationPropertyData,
@@ -16,12 +17,15 @@ import {
   RootBlockSchemaExtension,
 } from '@blocksuite/affine-model';
 import { FeatureFlagService } from '@blocksuite/affine-shared/services';
+import type { AffineTextAttributes } from '@blocksuite/affine-shared/types';
+import type { EditorHost } from '@blocksuite/std';
 import type { Store } from '@blocksuite/store';
 import { Text } from '@blocksuite/store';
 import {
   createAutoIncrementIdGenerator,
   TestWorkspace,
 } from '@blocksuite/store/test';
+import { signal } from '@preact/signals-core';
 import { beforeEach, describe, expect, test } from 'vitest';
 
 const extensions = [
@@ -200,6 +204,44 @@ describe('relation property', () => {
       expect(
         config.toJson({ value: [t1, t2], data: data(), dataSource })
       ).toEqual(['Write spec', 'Ship it']);
+    });
+
+    test('a row titled by a linked doc reads as that doc, renames included', () => {
+      const docTitle = signal('Roadmap');
+      const t3 = store.addBlock(
+        'affine:paragraph',
+        {
+          text: new Text<AffineTextAttributes>([
+            {
+              insert: ' ',
+              attributes: {
+                reference: { type: 'LinkedPage', pageId: 'roadmap' },
+              },
+            },
+          ]),
+        },
+        tasks.id
+      );
+      const dataSource = new DatabaseBlockDataSource(projects);
+      expect(
+        config.toString({ value: [t1, t3], data: data(), dataSource })
+      ).toBe(`Write spec, ${t3}`);
+
+      // With an editor, the title column resolves the doc's title.
+      const displayMeta = { title: () => docTitle };
+      dataSource.serviceSet(EditorHostKey, {
+        std: { get: () => displayMeta },
+      } as unknown as EditorHost);
+      expect(
+        config.toString({ value: [t1, t3], data: data(), dataSource })
+      ).toBe('Write spec, Roadmap');
+      docTitle.value = 'Plan';
+      expect(
+        config.toString({ value: [t1, t3], data: data(), dataSource })
+      ).toBe('Write spec, Plan');
+      expect(
+        config.fromString({ value: 'Plan', data: data(), dataSource }).value
+      ).toEqual([t3]);
     });
 
     test('reads as ids where no data source reaches the rows', () => {

@@ -28,21 +28,23 @@ export const relationPropertyModelConfig = relationColumnType.modelConfig({
     toString: ({ value, data, dataSource }) => {
       const target = databaseInDoc(dataSource, data.targetDatabaseId);
       // Without a data source (e.g. doc export) the ids are all there is.
-      return (target ? rowNames(target, value) : value).join(', ');
+      return (target ? rowNames(target, value, dataSource) : value).join(', ');
     },
     fromString: ({ value, data, dataSource }) => {
       const target = databaseInDoc(dataSource, data.targetDatabaseId);
       return {
-        value: target ? rowIdsFromNames(target, value.split(',')) : [],
+        value: target
+          ? rowIdsFromNames(target, value.split(','), dataSource)
+          : [],
       };
     },
     toJson: ({ value, data, dataSource }) => {
       const target = databaseInDoc(dataSource, data.targetDatabaseId);
-      return target ? rowNames(target, value) : [];
+      return target ? rowNames(target, value, dataSource) : [];
     },
     fromJson: ({ value, data, dataSource }) => {
       const target = databaseInDoc(dataSource, data.targetDatabaseId);
-      return target ? rowIdsFromNames(target, value) : [];
+      return target ? rowIdsFromNames(target, value, dataSource) : [];
     },
   },
 });

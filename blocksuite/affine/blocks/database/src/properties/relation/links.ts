@@ -4,8 +4,10 @@ import type { BlockModel } from '@blocksuite/store';
 import { computed, type ReadonlySignal } from '@preact/signals-core';
 
 import { DatabaseBlockModelKey } from '../../context/database-model.js';
+import { EditorHostKey } from '../../context/host-context.js';
 import { getCell } from '../../utils/block-utils.js';
 import { getColumn, getDatabase } from '../../utils/database-lookup.js';
+import { getTextWithResolvedReferences } from '../../utils/title-doc.js';
 import { parseLinkIds, relationTargetId } from './data.js';
 
 /** All links of one relation property, indexed in both directions. */
@@ -76,14 +78,19 @@ export const relationLinks$ = (
 };
 
 /**
- * The plain-text title of a row, read through its `deltas$` signal so that
- * anything derived from it follows edits of the title.
+ * The plain-text title of a row as the title column reads it: a linked doc
+ * by its title where `dataSource` reaches an editor, by the doc's mark (a
+ * space, trimmed away) otherwise. Read through signals, so anything derived
+ * from it follows edits of the title and renames of a linked doc.
  */
-export const rowTitle = (row: BlockModel): string =>
-  row.text?.deltas$.value
-    .map(delta => delta.insert)
-    .join('')
-    .trim() ?? '';
+export const rowTitle = (row: BlockModel, dataSource?: DataSource): string => {
+  const text = row.text;
+  if (!text) return '';
+  const resolved = dataSource?.serviceGet(EditorHostKey)
+    ? getTextWithResolvedReferences(text, dataSource)
+    : text.deltas$.value.map(delta => delta.insert).join('');
+  return resolved.trim();
+};
 
 /** A row of `db` by id, or `undefined` if it is not (or no longer) a row. */
 export const rowById = (
@@ -108,20 +115,33 @@ type RowNames = {
   rowOf: ReadonlyMap<string, string>;
 };
 
-const namesCache = new WeakMap<DatabaseBlockModel, ReadonlySignal<RowNames>>();
+/** Per database, the names as read with each editor (or none). */
+const namesCache = new WeakMap<
+  DatabaseBlockModel,
+  Map<unknown, ReadonlySignal<RowNames>>
+>();
 
 /**
  * A title can stand for a row in text only if it is non-empty, unique in its
  * database, free of the `,` that separates names and not itself a row id. Built once per change of
  * the rows or their titles, so converting many cells stays linear.
  */
-const rowNames$ = (db: DatabaseBlockModel): ReadonlySignal<RowNames> => {
-  let names = namesCache.get(db);
+const rowNames$ = (
+  db: DatabaseBlockModel,
+  dataSource: DataSource | undefined
+): ReadonlySignal<RowNames> => {
+  let byHost = namesCache.get(db);
+  if (!byHost) {
+    byHost = new Map();
+    namesCache.set(db, byHost);
+  }
+  const host = dataSource?.serviceGet(EditorHostKey);
+  let names = byHost.get(host);
   if (!names) {
     names = computed(() => {
       const idsByTitle = new Map<string, string[]>();
       for (const row of db.children) {
-        const title = rowTitle(row);
+        const title = rowTitle(row, dataSource);
         if (!title || title.includes(',') || db.childMap.value.has(title)) {
           continue;
         }
@@ -136,7 +156,7 @@ const rowNames$ = (db: DatabaseBlockModel): ReadonlySignal<RowNames> => {
       }
       return { nameOf, rowOf };
     });
-    namesCache.set(db, names);
+    byHost.set(host, names);
   }
   return names;
 };
@@ -150,9 +170,10 @@ const rowNames$ = (db: DatabaseBlockModel): ReadonlySignal<RowNames> => {
  */
 export const rowNames = (
   db: DatabaseBlockModel,
-  rowIds: readonly string[]
+  rowIds: readonly string[],
+  dataSource?: DataSource
 ): string[] => {
-  const { nameOf } = rowNames$(db).value;
+  const { nameOf } = rowNames$(db, dataSource).value;
   return [...new Set(rowIds)]
     .filter(id => db.childMap.value.has(id))
     .map(id => nameOf.get(id) ?? id);
@@ -165,9 +186,10 @@ export const rowNames = (
  */
 export const rowIdsFromNames = (
   db: DatabaseBlockModel,
-  names: readonly string[]
+  names: readonly string[],
+  dataSource?: DataSource
 ): string[] => {
-  const { rowOf } = rowNames$(db).value;
+  const { rowOf } = rowNames$(db, dataSource).value;
   const result = new Set<string>();
   for (const name of names) {
     const token = name.trim();

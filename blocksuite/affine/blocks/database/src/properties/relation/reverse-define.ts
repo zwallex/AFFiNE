@@ -33,12 +33,14 @@ export const reverseRelationPropertyModelConfig =
       default: () => [],
       toString: ({ value, data, dataSource }) => {
         const source = databaseInDoc(dataSource, data.sourceDatabaseId);
-        return (source ? rowNames(source, value) : value).join(', ');
+        return (source ? rowNames(source, value, dataSource) : value).join(
+          ', '
+        );
       },
       fromString: () => ({ value: [] }),
       toJson: ({ value, data, dataSource }) => {
         const source = databaseInDoc(dataSource, data.sourceDatabaseId);
-        return source ? rowNames(source, value) : [];
+        return source ? rowNames(source, value, dataSource) : [];
       },
       fromJson: () => [],
       // Derived from the owning side, so there is nothing to write. Without

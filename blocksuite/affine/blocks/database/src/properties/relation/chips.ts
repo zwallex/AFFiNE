@@ -1,4 +1,5 @@
 import type { DatabaseBlockModel } from '@blocksuite/affine-model';
+import type { DataSource } from '@blocksuite/data-view';
 import type { BlockModel } from '@blocksuite/store';
 import { html, type TemplateResult } from 'lit';
 
@@ -21,17 +22,19 @@ export type RelationRow = {
 /**
  * One linked row, as a chip needs it. The icon is the row's own when its
  * database carries an icon column -- the way a page icon follows a page
- * wherever it is mentioned -- and the block-type glyph otherwise.
+ * wherever it is mentioned -- and the block-type glyph otherwise. A row that
+ * links a doc is titled by that doc where `dataSource` reaches an editor.
  */
 export const toRelationRow = (
   db: DatabaseBlockModel,
-  model: BlockModel
+  model: BlockModel,
+  dataSource?: DataSource
 ): RelationRow => {
   const own = getRowIcon(db, model.id);
   const rendered = renderIconValue(own);
   return {
     id: model.id,
-    title: rowTitle(model),
+    title: rowTitle(model, dataSource),
     icon: rendered ?? getIcon(model as Parameters<typeof getIcon>[0]),
   };
 };
