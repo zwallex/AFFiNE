@@ -102,3 +102,17 @@ export const relationMenuPostfixStyle = css({
   fontSize: '14px',
   color: cssVarV2('text/secondary'),
 });
+
+/** The doc of a database from another doc, beside its name in a menu. */
+export const relationMenuDocTitleStyle = css({
+  marginLeft: '8px',
+  fontSize: '12px',
+  color: cssVarV2('text/secondary'),
+});
+
+/** A line of text in a menu that is not a choice, such as a status. */
+export const relationMenuHintStyle = css({
+  padding: '4px 8px',
+  fontSize: '12px',
+  color: cssVarV2('text/secondary'),
+});

@@ -7,6 +7,7 @@ import type { Store, Workspace } from '@blocksuite/store';
 import {
   batch,
   computed,
+  effect,
   type ReadonlySignal,
   type Signal,
   signal,
@@ -327,3 +328,33 @@ export const findDatabase = (
   const resolved = resolveDatabase(from, ref);
   return resolved.status === 'ready' ? resolved.db : undefined;
 };
+
+/**
+ * Waits until none of `refs` resolves as `loading` from `from`, which starts
+ * loading their docs. Resolves true once they are loaded (or turned out
+ * missing), false if that takes longer than `timeoutMs`.
+ */
+export const whenLoaded = (
+  from: Store,
+  refs: (DatabaseRef | undefined)[],
+  timeoutMs: number
+): Promise<boolean> =>
+  new Promise(resolve => {
+    let settled = false;
+    let stop: (() => void) | undefined;
+    const settle = (loaded: boolean) => {
+      settled = true;
+      clearTimeout(timer);
+      stop?.();
+      resolve(loaded);
+    };
+    const timer = setTimeout(() => settle(false), timeoutMs);
+    stop = effect(() => {
+      const loaded = refs.every(
+        ref => !ref || resolveDatabase(from, ref).status !== 'loading'
+      );
+      if (loaded && !settled) settle(true);
+    });
+    // The first run may have settled before `stop` was assigned.
+    if (settled) stop();
+  });

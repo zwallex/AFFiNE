@@ -16,6 +16,8 @@ import {
   findDatabase,
   isSameDatabase,
   refOf,
+  resolveDatabase,
+  type ResolvedDatabase,
 } from './database-ref.js';
 import { relationLinks$ } from './links.js';
 
@@ -138,16 +140,37 @@ export const removeReverseProperty = (
     .forEach(column => deleteColumn(target, column.id));
 };
 
+/**
+ * Where a relation (or reverse relation) property lands: the target of a
+ * relation, the source of a reverse relation. `undefined` while it has none.
+ */
+export const linkedDatabaseRef = (
+  db: DatabaseBlockModel,
+  relationPropertyId: string | undefined
+): DatabaseRef | undefined => {
+  if (!relationPropertyId) return undefined;
+  const column = getColumn(db, relationPropertyId);
+  return (
+    relationTargetRef(column, db.store.id) ??
+    reverseRelationSourceRef(column, db.store.id)?.database
+  );
+};
+
 /** The database a relation (or reverse relation) property lands in. */
 export const linkedDatabaseOf = (
   db: DatabaseBlockModel,
   relationPropertyId: string | undefined
-): DatabaseBlockModel | undefined => {
-  if (!relationPropertyId) return undefined;
-  const column = getColumn(db, relationPropertyId);
-  return findDatabase(
-    db.store,
-    relationTargetRef(column, db.store.id) ??
-      reverseRelationSourceRef(column, db.store.id)?.database
-  );
+): DatabaseBlockModel | undefined =>
+  findDatabase(db.store, linkedDatabaseRef(db, relationPropertyId));
+
+/**
+ * Whether the database a relation (or reverse relation) property lands in
+ * can be read, is still loading or is gone. `undefined` while it has none.
+ */
+export const linkedDatabaseStatus = (
+  db: DatabaseBlockModel,
+  relationPropertyId: string
+): ResolvedDatabase['status'] | undefined => {
+  const ref = linkedDatabaseRef(db, relationPropertyId);
+  return ref && resolveDatabase(db.store, ref).status;
 };

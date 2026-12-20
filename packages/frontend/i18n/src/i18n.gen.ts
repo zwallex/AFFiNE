@@ -6911,7 +6911,7 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.settings.workspace.experimental-features.enable-database-relation.name"](): string;
     /**
-      * `Link rows between databases on the same page, see and edit the link from both sides, roll up and filter linked rows, and give rows an icon.`
+      * `Link rows between databases in any doc of the workspace, see and edit the link from both sides, roll up and filter linked rows, and give rows an icon.`
       */
     ["com.affine.settings.workspace.experimental-features.enable-database-relation.description"](): string;
     /**
@@ -6923,9 +6923,32 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.database.relation.linked-database.not-set"](): string;
     /**
-      * `No other database on this page`
+      * `No other database found`
       */
     ["com.affine.database.relation.linked-database.none"](): string;
+    /**
+      * `Search databases`
+      */
+    ["com.affine.database.relation.linked-database.search"](): string;
+    /**
+      * `Search is still indexing`
+      */
+    ["com.affine.database.relation.linked-database.indexing"](): string;
+    /**
+      * `{{database}} · {{doc}}`
+      */
+    ["com.affine.database.relation.linked-database.in-doc"](options: Readonly<{
+        database: string;
+        doc: string;
+    }>): string;
+    /**
+      * `Loading…`
+      */
+    ["com.affine.database.relation.loading"](): string;
+    /**
+      * `Linked database not available`
+      */
+    ["com.affine.database.relation.not-available"](): string;
     /**
       * `Show on {{database}}`
       */
