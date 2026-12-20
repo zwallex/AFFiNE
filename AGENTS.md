@@ -22,6 +22,7 @@ Node 22 (`.nvmrc`), Yarn 4 from `.yarn/releases` (where Corepack is unavailable,
 3. `oxlint`, `oxfmt --check` and the affected tests are green, `yarn typecheck` is green.
 4. The output of the check commands is in the PR (evidence, not claims).
 5. New behaviour sits behind the feature flag `enable_database_relation` until it is stable.
+6. The pre-PR quality gate in [fork/quality/gate.md](fork/quality/gate.md) ran (independent review against [fork/quality/checklist.md](fork/quality/checklist.md), simplify pass) and its result is in the PR. Read the checklist before writing code: upstream closes PRs below its quality bar without discussion.
 
 ## Architecture in brief
 
@@ -34,7 +35,7 @@ Node 22 (`.nvmrc`), Yarn 4 from `.yarn/releases` (where Corepack is unavailable,
 ## Conventions
 
 - Everything in the repo is in English: code, comments, commits, PRs, specs, docs.
-- Commits and PR titles: Conventional Commits, e.g. `feat(database): ...` (enforced by upstream CI).
+- Commits and PR titles: Conventional Commits with a scope from `tools/commitlint/.commitlintrc.json`; BlockSuite and database work uses `editor`, e.g. `feat(editor): ...` (`database` and `data-view` are rejected by upstream CI).
 - Keep our features encapsulated: new files and new property types rather than rewrites of upstream code. Every change to an upstream file costs merge effort later.
 - Fork-only files live in `fork/`, `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.github/workflows/fork-*.yml`.
 

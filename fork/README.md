@@ -29,7 +29,7 @@ The script never pushes to `fork/main`; it creates a branch `sync/<date>`. Resol
 
 ## Upstream PRs
 
-Upstream requires a signed CLA (<https://cla-assistant.io/toeverything/AFFiNE>), Conventional Commit titles and, for larger features, prior agreement in a GitHub Discussion. The author email of every commit must be linked to a GitHub account that has signed the CLA.
+Before any upstream PR, meet [quality/checklist.md](quality/checklist.md) and run the gate in [quality/gate.md](quality/gate.md). Upstream requires a signed CLA (<https://cla-assistant.io/toeverything/AFFiNE>), Conventional Commit titles and, for larger features, prior agreement in a GitHub Discussion. The author email of every commit must be linked to a GitHub account that has signed the CLA.
 
 ## GitHub Actions in the fork
 
