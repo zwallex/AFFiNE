@@ -9,6 +9,7 @@ import { html } from 'lit';
 import { EditorHostKey } from '../../context/host-context.js';
 import { relationT } from '../relation/i18n.js';
 import {
+  iconButtonStyle,
   iconCellStyle,
   iconEmptyStyle,
   iconGlyphStyle,
@@ -16,6 +17,7 @@ import {
 import { iconPropertyModelConfig, type IconValue } from './define.js';
 import { openIconPicker } from './open-picker.js';
 import { renderIconValue } from './render.js';
+import { toIconValue } from './value.js';
 
 export class IconCell extends BaseCellRenderer<IconValue, string> {
   private closePicker?: () => void;
@@ -29,7 +31,7 @@ export class IconCell extends BaseCellRenderer<IconValue, string> {
       this.std,
       anchor,
       icon => {
-        this.valueSetImmediate(icon ? (icon as unknown as IconValue) : null);
+        this.valueSetImmediate(toIconValue(icon));
         this.selectCurrentCell(false);
       },
       () => {
@@ -46,7 +48,8 @@ export class IconCell extends BaseCellRenderer<IconValue, string> {
       this.closePicker = undefined;
       return;
     }
-    this.showPicker((event.currentTarget as HTMLElement) ?? this);
+    const anchor = event.currentTarget;
+    this.showPicker(anchor instanceof HTMLElement ? anchor : this);
   };
 
   /**
@@ -55,7 +58,7 @@ export class IconCell extends BaseCellRenderer<IconValue, string> {
    */
   override afterEnterEditingMode() {
     if (this.readonly || this.closePicker) return;
-    this.showPicker(this.querySelector<HTMLElement>('span') ?? this);
+    this.showPicker(this.querySelector<HTMLElement>('button') ?? this);
   }
 
   override beforeExitEditingMode() {
@@ -76,17 +79,21 @@ export class IconCell extends BaseCellRenderer<IconValue, string> {
 
   override render() {
     const glyph = renderIconValue(this.value$.value);
-    return html`<span
-      class="${glyph ? iconGlyphStyle : iconEmptyStyle}"
-      role="button"
+    // Out of the tab order: the keyboard reaches the picker through the
+    // cell, with Enter on the selected cell.
+    return html`<button
+      type="button"
+      tabindex="-1"
+      class="${glyph ? iconGlyphStyle : iconEmptyStyle} ${iconButtonStyle}"
       aria-label="${relationT(this.std)(
         glyph
           ? 'com.affine.database.relation.icon.change'
           : 'com.affine.database.relation.icon.add'
       )}"
       @click="${this.openPicker}"
-      >${glyph ?? '+'}</span
-    >`;
+    >
+      ${glyph ?? '+'}
+    </button>`;
   }
 }
 

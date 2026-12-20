@@ -4,6 +4,7 @@ import {
   createIcon,
 } from '@blocksuite/data-view';
 import { html } from 'lit';
+import { styleMap } from 'lit/directives/style-map.js';
 
 import {
   rollupBarFillStyle,
@@ -39,7 +40,10 @@ export class RollupCell extends BaseCellRenderer<
       const pct = Math.max(0, Math.min(100, value ?? 0));
       return html`<div class="${rollupBarWrapStyle}">
         <div class="${rollupBarTrackStyle}">
-          <div class="${rollupBarFillStyle}" style="width:${pct}%"></div>
+          <div
+            class="${rollupBarFillStyle}"
+            style=${styleMap({ width: `${pct}%` })}
+          ></div>
         </div>
         <span class="${rollupBarLabelStyle}"
           >${value == null ? '' : `${value}${suffix}`}</span
