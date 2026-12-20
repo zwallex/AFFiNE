@@ -53,7 +53,9 @@ export const typeConfig = (property: Property) => {
                     property.typeSet?.(config.type);
                     // A type with its own settings keeps the menu open, so
                     // they show up right away below the type.
-                    if (config.renderer.menuItems) return false;
+                    if (config.renderer.menuItems?.(property).length) {
+                      return false;
+                    }
                     return;
                   },
                 });

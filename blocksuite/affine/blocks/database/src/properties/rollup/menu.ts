@@ -13,11 +13,13 @@ import { ROLLUP_CALCS, type RollupPropertyData } from './compute.js';
  * The rollup's settings in its property menu: which relation to walk, which
  * property of the linked rows to read, how to aggregate and how to show it.
  */
-export const rollupMenuItems = (property: Property): MenuConfig[] => {
+export const rollupMenuItems = (
+  property: Property<unknown, unknown, Partial<RollupPropertyData>>
+): MenuConfig[] => {
   const ctx = relationMenuContext(property);
   if (!ctx || property.readonly$.value) return [];
   const { store, db, t } = ctx;
-  const data = property.data$.value as Partial<RollupPropertyData>;
+  const data = property.data$.value;
   const notSetText = t('com.affine.database.relation.linked-database.not-set');
   const untitled = t('com.affine.database.relation.untitled');
   const update = (patch: Partial<RollupPropertyData>) =>
@@ -65,7 +67,7 @@ export const rollupMenuItems = (property: Property): MenuConfig[] => {
         name: t(`com.affine.database.relation.rollup.calc.${calc}`),
       })),
       notSetText,
-      onSelect: id => update({ calc: id as RollupPropertyData['calc'] }),
+      onSelect: id => update({ calc: id }),
     }),
     choiceSubMenu({
       name: t('com.affine.database.relation.rollup.show-as'),
@@ -81,7 +83,7 @@ export const rollupMenuItems = (property: Property): MenuConfig[] => {
         },
       ],
       notSetText,
-      onSelect: id => update({ display: id as RollupPropertyData['display'] }),
+      onSelect: id => update({ display: id }),
     }),
   ];
 };

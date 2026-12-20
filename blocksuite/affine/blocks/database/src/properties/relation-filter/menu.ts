@@ -20,11 +20,13 @@ import {
  * The filtered relation's settings in its property menu: which relation to
  * walk, which property of the linked rows to test, and the condition.
  */
-export const relationFilterMenuItems = (property: Property): MenuConfig[] => {
+export const relationFilterMenuItems = (
+  property: Property<unknown, unknown, Partial<RelationFilterPropertyData>>
+): MenuConfig[] => {
   const ctx = relationMenuContext(property);
   if (!ctx || property.readonly$.value) return [];
   const { store, db, t } = ctx;
-  const data = property.data$.value as Partial<RelationFilterPropertyData>;
+  const data = property.data$.value;
   const notSetText = t('com.affine.database.relation.linked-database.not-set');
   const untitled = t('com.affine.database.relation.untitled');
   const update = (patch: Partial<RelationFilterPropertyData>) =>
@@ -73,8 +75,7 @@ export const relationFilterMenuItems = (property: Property): MenuConfig[] => {
         name: t(`com.affine.database.relation.filter.condition.${condition}`),
       })),
       notSetText,
-      onSelect: id =>
-        update({ condition: id as RelationFilterPropertyData['condition'] }),
+      onSelect: id => update({ condition: id }),
     }),
   ];
   if (numeric) {
