@@ -20,10 +20,10 @@ export type {
 } from './relation/data.js';
 export {
   type DatabaseRef,
-  type DocLoader,
   isSameDatabase,
+  linkedDatabaseService,
   refOf,
-  registerDocLoader,
+  registerLinkedDatabaseService,
   resolveDatabase,
   type ResolvedDatabase,
 } from './relation/database-ref.js';
@@ -41,6 +41,7 @@ export {
   propertyDependants,
   reverseDependants,
 } from './relation/lifecycle.js';
+export { LinkedDatabaseWatcher } from './relation/linked-database-watcher.js';
 export {
   ensureReverseProperty,
   findReverseProperty,

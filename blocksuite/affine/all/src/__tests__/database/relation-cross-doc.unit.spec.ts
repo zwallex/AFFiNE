@@ -3,13 +3,14 @@ import {
   DatabaseBlockDataSource,
   DatabaseBlockModelKey,
   databaseBlockProperties,
-  type DocLoader,
   EditorHostKey,
   ensureReverseProperty,
   findReverseProperty,
   isSameDatabase,
+  linkedDatabaseService,
+  LinkedDatabaseWatcher,
   refOf,
-  registerDocLoader,
+  registerLinkedDatabaseService,
   resolveDatabase,
   resolveLinkedRows,
   retargetRelation,
@@ -25,13 +26,17 @@ import {
   ParagraphBlockSchemaExtension,
   RootBlockSchemaExtension,
 } from '@blocksuite/affine-model';
-import { FeatureFlagService } from '@blocksuite/affine-shared/services';
+import {
+  FeatureFlagService,
+  LinkedDatabaseProvider,
+  type LinkedDatabaseService,
+} from '@blocksuite/affine-shared/services';
 import { type Store, Text } from '@blocksuite/store';
 import {
   createAutoIncrementIdGenerator,
   TestWorkspace,
 } from '@blocksuite/store/test';
-import { computed } from '@preact/signals-core';
+import { computed, signal } from '@preact/signals-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 /** The texts a rendered menu item shows, read from its lit template. */
@@ -52,6 +57,17 @@ const mulberry32 = (seed: number) => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
+
+/** An app service that loads docs through `retainDoc`; all else allowed. */
+const testService = (
+  retainDoc: LinkedDatabaseService['retainDoc']
+): LinkedDatabaseService => ({
+  searchDatabases: async () => [],
+  retainDoc,
+  canEdit$: () => signal(true),
+  isTrashed$: () => signal(false),
+  indexing$: signal(false),
+});
 
 const extensions = [
   RootBlockSchemaExtension,
@@ -561,8 +577,8 @@ describe('relations across docs', () => {
 
   describe('compatibility', () => {
     test('same-doc relations load nothing and keep their stored shape', () => {
-      const loader: DocLoader = { retainDoc: vi.fn(() => () => {}) };
-      const dispose = registerDocLoader(workspace, loader);
+      const loader = testService(vi.fn(() => () => {}));
+      const dispose = registerLinkedDatabaseService(workspace, loader);
       const a = { store: storeA, noteId: projects.parent!.id };
       const local = addDatabase(a, 'Local');
       const l1 = addRow(local, 'Local 1');
@@ -607,12 +623,12 @@ describe('loading another doc', () => {
   let onReady: (() => void) | undefined;
   let released: string[];
   let dispose: () => void;
-  const loader: DocLoader = {
-    retainDoc: vi.fn((docId: string, ready: () => void) => {
+  const loader = testService(
+    vi.fn((docId: string, ready: () => void) => {
       onReady = ready;
       return () => released.push(docId);
-    }),
-  };
+    })
+  );
 
   beforeEach(() => {
     vi.mocked(loader.retainDoc).mockClear();
@@ -649,7 +665,7 @@ describe('loading another doc', () => {
       data: { targetDatabaseId: 'tasks', targetDocId: 'doc-c' },
     });
     updateCell(projects, p1, { columnId: relationId, value: ['t1'] });
-    dispose = registerDocLoader(workspace, loader);
+    dispose = registerLinkedDatabaseService(workspace, loader);
   });
 
   afterEach(() => dispose());
@@ -729,5 +745,232 @@ describe('loading another doc', () => {
     resolveDatabase(projects.store, { docId: 'doc-c', databaseId: 'tasks' });
     dispose();
     expect(released).toEqual(['doc-c']);
+  });
+});
+
+/**
+ * What the app provides for relations to other docs: retaining docs, the
+ * trash and edit permissions, and the search behind the database picker.
+ */
+describe('the linked database service', () => {
+  let workspace: TestWorkspace;
+  let projects: DatabaseBlockModel;
+  let tasks: DatabaseBlockModel;
+  let relationId: string;
+  let p1: string;
+  let t1: string;
+
+  const createDatabase = (docId: string, title: string, id?: string) => {
+    const doc = workspace.createDoc(docId);
+    doc.load();
+    const store = doc.getStore({ id: docId });
+    const rootId = store.addBlock('affine:page', { title: new Text(docId) });
+    const noteId = store.addBlock('affine:note', {}, rootId);
+    return store.getModelById(
+      store.addBlock(
+        'affine:database',
+        { id, columns: [], title: new Text(title) },
+        noteId
+      )
+    ) as DatabaseBlockModel;
+  };
+  const relateTo = (target: { docId: string; databaseId: string }) =>
+    addProperty(projects, 'end', {
+      ...(relationColumnConfig.create('Tasks') as Parameters<
+        typeof addProperty
+      >[2]),
+      data: { targetDatabaseId: target.databaseId, targetDocId: target.docId },
+    });
+  const linked = () => resolveLinkedRows(projects, p1, relationId)?.rowIds;
+  const reversesOn = (db: DatabaseBlockModel) =>
+    db.props.columns.filter(c => c.type === 'relation-reverse');
+  const search = (query: string) =>
+    linkedDatabaseService(workspace).searchDatabases(
+      query,
+      new AbortController().signal
+    );
+
+  beforeEach(() => {
+    workspace = new TestWorkspace({
+      id: 'test-collection',
+      idGenerator: createAutoIncrementIdGenerator(),
+    });
+    workspace.storeExtensions = extensions;
+    workspace.meta.initialize();
+    projects = createDatabase('doc-a', 'Projects');
+    tasks = createDatabase('doc-b', 'Tasks');
+    t1 = tasks.store.addBlock(
+      'affine:paragraph',
+      { text: new Text('Task 1') },
+      tasks.id
+    );
+    p1 = projects.store.addBlock(
+      'affine:paragraph',
+      { text: new Text('Project 1') },
+      projects.id
+    );
+    relationId = relateTo(refOf(tasks));
+    updateCell(projects, p1, { columnId: relationId, value: [t1] });
+  });
+
+  describe('a doc in the trash', () => {
+    test('reads as missing and comes back with its links when restored', () => {
+      const links = computed(linked);
+      expect(links.value).toEqual([t1]);
+
+      workspace.meta.setDocMeta('doc-b', { trash: true });
+      expect(resolveDatabase(projects.store, refOf(tasks))).toEqual({
+        status: 'missing',
+      });
+      expect(links.value).toBeUndefined();
+      expect(projects.props.cells[p1]?.[relationId]?.value).toEqual([t1]);
+
+      workspace.meta.setDocMeta('doc-b', { trash: false });
+      expect(links.value).toEqual([t1]);
+    });
+
+    test('is not loaded', () => {
+      const retainDoc = vi.fn(() => () => {});
+      const dispose = registerLinkedDatabaseService(workspace, {
+        ...testService(retainDoc),
+        isTrashed$: () => signal(true),
+      });
+      expect(resolveDatabase(projects.store, refOf(tasks)).status).toBe(
+        'missing'
+      );
+      expect(retainDoc).not.toHaveBeenCalled();
+      dispose();
+    });
+
+    test('is not written', () => {
+      workspace.meta.setDocMeta('doc-b', { trash: true });
+      setRelationTwoWay(projects, relationId, true);
+      expect(reversesOn(tasks)).toHaveLength(0);
+    });
+  });
+
+  test('a doc that arrives after the relation was read shows up', () => {
+    relationId = relateTo({ docId: 'doc-x', databaseId: 'late' });
+    updateCell(projects, p1, { columnId: relationId, value: ['r1'] });
+    const links = computed(linked);
+    expect(links.value).toBeUndefined();
+
+    const late = createDatabase('doc-x', 'Late', 'late');
+    late.store.addBlock(
+      'affine:paragraph',
+      { id: 'r1', text: new Text('Row 1') },
+      late.id
+    );
+    expect(links.value).toEqual(['r1']);
+  });
+
+  test('writes into another doc follow the edit permission', () => {
+    const canEdit = signal(false);
+    const dispose = registerLinkedDatabaseService(workspace, {
+      ...testService((docId, onReady) => {
+        workspace.getDoc(docId)?.load();
+        onReady();
+        return () => {};
+      }),
+      canEdit$: docId => (docId === 'doc-b' ? canEdit : signal(true)),
+    });
+    setRelationTwoWay(projects, relationId, true);
+    expect(reversesOn(tasks)).toHaveLength(0);
+
+    canEdit.value = true;
+    setRelationTwoWay(projects, relationId, true);
+    expect(reversesOn(tasks)).toHaveLength(1);
+    dispose();
+  });
+
+  describe('registration', () => {
+    let released: string[];
+    const retaining = () =>
+      testService((docId, onReady) => {
+        onReady();
+        return () => released.push(docId);
+      });
+
+    beforeEach(() => {
+      released = [];
+    });
+
+    test('editors of one app share its service; the last releases the docs', () => {
+      const service = retaining();
+      const first = registerLinkedDatabaseService(workspace, service);
+      const second = registerLinkedDatabaseService(workspace, service);
+      resolveDatabase(projects.store, refOf(tasks));
+      first();
+      first();
+      expect(released).toEqual([]);
+      expect(linkedDatabaseService(workspace)).toBe(service);
+      second();
+      expect(released).toEqual(['doc-b']);
+      expect(linkedDatabaseService(workspace)).not.toBe(service);
+    });
+
+    test('another service replaces the current one and releases its docs', () => {
+      const old = retaining();
+      const disposeOld = registerLinkedDatabaseService(workspace, old);
+      resolveDatabase(projects.store, refOf(tasks));
+      const current = retaining();
+      const disposeCurrent = registerLinkedDatabaseService(workspace, current);
+      expect(released).toEqual(['doc-b']);
+      disposeOld();
+      expect(linkedDatabaseService(workspace)).toBe(current);
+      disposeCurrent();
+    });
+
+    test('an editor registers the app service while it is mounted', () => {
+      const service = retaining();
+      const std = {
+        workspace,
+        getOptional: (key: unknown) =>
+          key === LinkedDatabaseProvider ? service : null,
+      };
+      const watcher = new LinkedDatabaseWatcher(std as never);
+      watcher.mounted();
+      expect(linkedDatabaseService(workspace)).toBe(service);
+      watcher.unmounted();
+      expect(linkedDatabaseService(workspace)).not.toBe(service);
+    });
+
+    test('an editor without the app service keeps the fallback', () => {
+      const std = { workspace, getOptional: () => null };
+      const fallback = linkedDatabaseService(workspace);
+      const watcher = new LinkedDatabaseWatcher(std as never);
+      watcher.mounted();
+      expect(linkedDatabaseService(workspace)).toBe(fallback);
+      watcher.unmounted();
+    });
+  });
+
+  describe('fallback search', () => {
+    test('finds databases of loaded docs by database name or doc title', async () => {
+      workspace.meta.setDocMeta('doc-b', { title: 'Sprint board' });
+      const tasksHit = {
+        docId: 'doc-b',
+        databaseId: tasks.id,
+        databaseName: 'Tasks',
+        docTitle: 'Sprint board',
+      };
+      expect(await search('task')).toEqual([tasksHit]);
+      expect(await search('SPRINT')).toEqual([tasksHit]);
+      expect(await search('nothing')).toEqual([]);
+    });
+
+    test('lists the most recently updated docs first without a query', async () => {
+      workspace.meta.setDocMeta('doc-a', { updatedDate: 1 });
+      workspace.meta.setDocMeta('doc-b', { updatedDate: 2 });
+      expect((await search('')).map(hit => hit.databaseName)).toEqual([
+        'Tasks',
+        'Projects',
+      ]);
+    });
+
+    test('leaves out docs in the trash', async () => {
+      workspace.meta.setDocMeta('doc-b', { trash: true });
+      expect(await search('task')).toEqual([]);
+    });
   });
 });
