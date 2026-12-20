@@ -15,10 +15,14 @@ export interface Renderer<
   icon?: UniComponent;
   cellRenderer: CellRenderer<Data, RawValue, JsonValue>;
   /**
-   * Extra items for this property's menu (table header, mobile header and
-   * the row detail field menu), e.g. what the property points at.
+   * Type-specific settings, shown in the property menu right below the type
+   * (table header, mobile header and row detail field menu). The property
+   * data is typed but not validated against the schema: keys may be missing
+   * or hold values this version does not know, so read them defensively.
    */
-  menuItems?: (property: Property) => MenuConfig[];
+  menuItems?: (
+    property: Property<RawValue, JsonValue, Partial<Data>>
+  ) => MenuConfig[];
 }
 
 export const createFromBaseCellRenderer = <

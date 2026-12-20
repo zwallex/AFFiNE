@@ -84,11 +84,11 @@ const postfixText = (text: string) =>
  * One setting as a submenu: its name, the current choice beside it, and the
  * choices inside. An empty list shows `emptyText` instead.
  */
-export const choiceSubMenu = (config: {
+export const choiceSubMenu = <Id extends string>(config: {
   name: string;
   current: string;
-  options: { id: string; name: string }[];
-  onSelect: (id: string) => void;
+  options: { id: Id; name: string }[];
+  onSelect: (id: Id) => void;
   emptyText?: string;
   notSetText: string;
 }): MenuConfig => {
