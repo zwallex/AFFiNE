@@ -8,9 +8,8 @@ import { html } from 'lit';
 import {
   choiceSubMenu,
   relationMenuContext,
-  relationPropertiesOf,
+  throughRelationMenuItems,
 } from '../relation/menu-utils.js';
-import { linkedDatabaseOf } from '../relation/resolve.js';
 import {
   RELATION_CONDITIONS,
   type RelationFilterPropertyData,
@@ -25,47 +24,18 @@ export const relationFilterMenuItems = (
 ): MenuConfig[] => {
   const ctx = relationMenuContext(property);
   if (!ctx || property.readonly$.value) return [];
-  const { db, t } = ctx;
+  const { t } = ctx;
   const data = property.data$.value;
   const notSetText = t('com.affine.database.relation.linked-database.not-set');
-  const untitled = t('com.affine.database.relation.untitled');
   const update = (patch: Partial<RelationFilterPropertyData>) =>
     property.dataUpdate(current => ({ ...current, ...patch }));
-  const target = linkedDatabaseOf(db, data.relationPropertyId);
   const numeric = data.condition === 'gte' || data.condition === 'lt';
 
   const items: MenuConfig[] = [
-    choiceSubMenu({
-      name: t('com.affine.database.relation.through-relation'),
-      current: data.relationPropertyId ?? '',
-      options: relationPropertiesOf(db).map(o => ({
-        id: o.id,
-        name: o.name || untitled,
-      })),
-      emptyText: t('com.affine.database.relation.add-relation-first'),
-      notSetText,
-      onSelect: id => {
-        // Left in place, a property of the old database reads as empty on
-        // every row, so `empty` and `unchecked` would pass untested rows.
-        const next = linkedDatabaseOf(db, id);
-        const keep = next?.props.columns$.value.some(
-          c => c.id === data.targetPropertyId
-        );
-        update({
-          relationPropertyId: id,
-          ...(keep ? {} : { targetPropertyId: '' }),
-        });
-      },
-    }),
-    choiceSubMenu({
-      name: t('com.affine.database.relation.filter.property'),
-      current: data.targetPropertyId ?? '',
-      options: (target?.props.columns$.value ?? []).map(c => ({
-        id: c.id,
-        name: c.name || untitled,
-      })),
-      notSetText,
-      onSelect: id => update({ targetPropertyId: id }),
+    ...throughRelationMenuItems(ctx, {
+      data,
+      propertyName: t('com.affine.database.relation.filter.property'),
+      update,
     }),
     choiceSubMenu({
       name: t('com.affine.database.relation.filter.condition'),

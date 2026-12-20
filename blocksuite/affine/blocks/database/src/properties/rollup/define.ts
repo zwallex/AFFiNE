@@ -1,28 +1,23 @@
 import { propertyType, t } from '@blocksuite/data-view';
 import zod from 'zod';
 
-import { ROLLUP_CALCS } from './compute.js';
+import { COUNT_ALL, rollupDataSchema } from './compute.js';
 
 export const rollupColumnType = propertyType('rollup');
 
 /**
- * A rollup walks a relation on the same row and aggregates one property of
- * every row it reaches. The target property may itself be a rollup, which is
- * how a percentage climbs several levels of a plan.
+ * A rollup walks a relation on the same row and calculates a column statistic
+ * over one property of every row it reaches. The target property may itself
+ * be a rollup, which is how a percentage climbs several levels of a plan.
  */
 export const rollupPropertyModelConfig = rollupColumnType.modelConfig({
   name: 'Rollup',
   propertyData: {
-    schema: zod.object({
-      relationPropertyId: zod.string(),
-      targetPropertyId: zod.string(),
-      calc: zod.enum(ROLLUP_CALCS),
-      display: zod.enum(['number', 'bar']),
-    }),
+    schema: rollupDataSchema,
     default: () => ({
       relationPropertyId: '',
       targetPropertyId: '',
-      calc: 'count' as const,
+      calc: COUNT_ALL,
       display: 'number' as const,
     }),
   },

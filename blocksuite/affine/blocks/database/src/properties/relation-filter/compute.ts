@@ -1,14 +1,15 @@
 import type { DatabaseBlockModel } from '@blocksuite/affine-model';
-import type { Store } from '@blocksuite/store';
 
+import type { DataSourceOf } from '../../context/database-model.js';
 import { getCell } from '../../utils/block-utils.js';
 import { getColumn } from '../../utils/database-lookup.js';
 import { REVERSE_RELATION_TYPE } from '../relation/data.js';
-import { MAX_RELATION_DEPTH, resolveLinkedRows } from '../relation/resolve.js';
+import { resolveLinkedRows } from '../relation/resolve.js';
 import {
   computeRollup,
   createRollupWalk,
   ROLLUP_TYPE,
+  type RollupWalk,
 } from '../rollup/compute.js';
 import type { RelationFilterPropertyData } from './define.js';
 
@@ -29,17 +30,15 @@ const isEmptyValue = (value: unknown): boolean =>
  * A filter may therefore test a rollup -- "goals that reached 100%".
  */
 const readValue = (
-  store: Store,
   db: DatabaseBlockModel,
   rowId: string,
   propertyId: string,
-  depth: number,
-  walk: ReturnType<typeof createRollupWalk>
+  walk: RollupWalk
 ): unknown => {
   const column = getColumn(db, propertyId);
   if (!column) return undefined;
   if (column.type === ROLLUP_TYPE) {
-    return computeRollup(store, db, rowId, propertyId, depth, walk);
+    return computeRollup(db, rowId, propertyId, walk);
   }
   if (column.type === REVERSE_RELATION_TYPE) {
     return resolveLinkedRows(db, rowId, propertyId)?.rowIds ?? [];
@@ -47,14 +46,17 @@ const readValue = (
   return getCell(db, rowId, propertyId)?.value;
 };
 
+/**
+ * The linked rows of filtered relation `propertyId` on `rowId` that meet its
+ * condition. `dataSourceOf` reaches the databases that rollups on the linked
+ * rows read.
+ */
 export const computeRelationFilter = (
-  store: Store,
   db: DatabaseBlockModel,
   rowId: string,
   propertyId: string,
-  depth = 0
+  dataSourceOf: DataSourceOf
 ): string[] => {
-  if (depth > MAX_RELATION_DEPTH) return [];
   const column = getColumn(db, propertyId);
   if (!column) return [];
   const { relationPropertyId, targetPropertyId, condition, threshold } =
@@ -68,16 +70,9 @@ export const computeRelationFilter = (
 
   // One walk for every row tested, so rows the rollups share are worked out
   // once rather than once per row.
-  const walk = createRollupWalk();
+  const walk = createRollupWalk(dataSourceOf);
   return rowIds.filter(id => {
-    const value = readValue(
-      store,
-      target,
-      id,
-      targetPropertyId,
-      depth + 1,
-      walk
-    );
+    const value = readValue(target, id, targetPropertyId, walk);
     switch (condition) {
       case 'checked':
         return value === true || value === 1;

@@ -14,10 +14,10 @@ import {
 import { relationLinks$ } from './links.js';
 
 /**
- * How many relation hops a derived value may follow before giving up. A
- * relation can point at a database that points back, so a cap keeps a cycle
- * from hanging the editor; callers also carry a visited set, which catches
- * the common case earlier.
+ * How many derived values a value may depend on in a chain before giving up.
+ * A relation can point at a database that points back, so a cap keeps a long
+ * or cyclic chain from hanging the editor; rollups also detect a cycle
+ * directly, which catches the common case earlier.
  */
 export const MAX_RELATION_DEPTH = 8;
 

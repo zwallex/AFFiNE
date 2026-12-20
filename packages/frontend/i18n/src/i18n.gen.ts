@@ -7036,34 +7036,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.database.relation.rollup.show-as.bar"](): string;
     /**
-      * `Count`
-      */
-    ["com.affine.database.relation.rollup.calc.count"](): string;
-    /**
-      * `Count checked`
-      */
-    ["com.affine.database.relation.rollup.calc.countChecked"](): string;
-    /**
-      * `Percent checked`
-      */
-    ["com.affine.database.relation.rollup.calc.percentChecked"](): string;
-    /**
-      * `Sum`
-      */
-    ["com.affine.database.relation.rollup.calc.sum"](): string;
-    /**
-      * `Average`
-      */
-    ["com.affine.database.relation.rollup.calc.avg"](): string;
-    /**
-      * `Min`
-      */
-    ["com.affine.database.relation.rollup.calc.min"](): string;
-    /**
-      * `Max`
-      */
-    ["com.affine.database.relation.rollup.calc.max"](): string;
-    /**
       * `Where property`
       */
     ["com.affine.database.relation.filter.property"](): string;

@@ -13,7 +13,7 @@ import {
   rollupCellStyle,
   rollupValueStyle,
 } from './cell-renderer-css.js';
-import type { RollupPropertyData } from './compute.js';
+import { isPercentRollup, type RollupPropertyData } from './compute.js';
 import { rollupPropertyModelConfig } from './define.js';
 import { rollupMenuItems } from './menu.js';
 
@@ -32,7 +32,7 @@ export class RollupCell extends BaseCellRenderer<
     const value = this.value$.value;
     const data = this.property.data$.value;
     // Only a percentage is one; a sum of 5 is not 5%.
-    const suffix = data?.calc === 'percentChecked' ? '%' : '';
+    const suffix = isPercentRollup(data?.calc) ? '%' : '';
     if (data?.display === 'bar') {
       // Percentages already run 0-100; other aggregates are clamped so the
       // bar stays a bar rather than overflowing its track.
