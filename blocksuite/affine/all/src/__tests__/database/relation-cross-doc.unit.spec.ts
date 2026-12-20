@@ -1,8 +1,10 @@
 import {
   addProperty,
   DatabaseBlockDataSource,
+  DatabaseBlockModelKey,
   databaseBlockProperties,
   type DocLoader,
+  EditorHostKey,
   ensureReverseProperty,
   findReverseProperty,
   isSameDatabase,
@@ -31,6 +33,16 @@ import {
 } from '@blocksuite/store/test';
 import { computed } from '@preact/signals-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+/** The texts a rendered menu item shows, read from its lit template. */
+const textsOf = (node: unknown): string[] => {
+  if (typeof node === 'string') return [node];
+  if (Array.isArray(node)) return node.flatMap(textsOf);
+  if (!node || typeof node !== 'object') return [];
+  if ('values' in node) return textsOf(node.values);
+  const { content } = node as { content?: unknown };
+  return typeof content === 'function' ? textsOf(content()) : [];
+};
 
 /** A tiny seeded PRNG, so a failing random sequence can be replayed. */
 const mulberry32 = (seed: number) => () => {
@@ -480,6 +492,46 @@ describe('relations across docs', () => {
         { kind: 'property', name: 'Project count', database: 'Tasks' },
         { kind: 'property', name: 'Linked back', database: 'Projects' },
       ]);
+    });
+
+    describe('property menu', () => {
+      /** The texts of the relation's menu items, in an app without texts. */
+      const menuTexts = () => {
+        const services = new Map<unknown, unknown>([
+          [EditorHostKey, { std: { getOptional: () => undefined } }],
+          [DatabaseBlockModelKey, projects],
+        ]);
+        const property = {
+          id: relationId,
+          view: { serviceGet: (key: unknown) => services.get(key) },
+          readonly$: { value: false },
+        };
+        const items = relationColumnConfig.renderer.menuItems!(
+          property as never
+        );
+        // A menu whose search matches every item, so each one renders.
+        const fakeMenu = {
+          showSearch$: { value: false },
+          search: () => true,
+        } as never;
+        return items.map(item => textsOf(item(fakeMenu, 0)).join(' '));
+      };
+
+      test('offers the two-way switch for a target in another doc', () => {
+        const texts = menuTexts();
+        expect(texts).toHaveLength(2);
+        expect(texts[1]).toContain('com.affine.database.relation.show-on');
+        expect(texts[1]).not.toContain(
+          'com.affine.database.relation.read-only'
+        );
+      });
+
+      test('shows the switch as read-only when that doc is', () => {
+        storeB.readonly = true;
+        expect(menuTexts()[1]).toContain(
+          'com.affine.database.relation.read-only'
+        );
+      });
     });
 
     describe('a read-only doc', () => {

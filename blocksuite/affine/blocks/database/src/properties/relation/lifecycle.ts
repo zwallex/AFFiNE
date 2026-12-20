@@ -7,8 +7,10 @@ import zod from 'zod';
 import { addProperty } from '../../utils/block-utils.js';
 import { getDatabases } from '../../utils/database-lookup.js';
 import {
+  relationTargetRef,
   REVERSE_RELATION_TYPE,
   type ReverseRelationPropertyData,
+  reverseRelationSourceRef,
 } from './data.js';
 import {
   findDatabase,
@@ -148,16 +150,21 @@ const filterRefers = (filter: FilterRefs, propertyId: string): boolean =>
 
 /**
  * The databases that can refer to properties of `db`: those of its own doc
- * and of each loaded doc its relations and reverse relations pair it with.
- * Other docs pointing at `db` are not loaded just for this.
+ * and of each doc its relations and reverse relations pair it with, as far
+ * as they are loaded. A pairing's doc is loaded anyway for its cells; other
+ * docs pointing at `db` are not loaded just for this, so their rollups are
+ * not listed.
  */
 const databasesAround = (db: DatabaseBlockModel): DatabaseBlockModel[] => {
-  const stores = new Map([[db.store.id, db.store]]);
+  const docId = db.store.id;
+  const stores = new Map([[docId, db.store]]);
   for (const column of db.props.columns$.value) {
-    const partner = linkedDatabaseOf(db, column.id);
-    if (partner && !stores.has(partner.store.id)) {
-      stores.set(partner.store.id, partner.store);
-    }
+    const ref =
+      relationTargetRef(column, docId) ??
+      reverseRelationSourceRef(column, docId)?.database;
+    if (!ref || stores.has(ref.docId)) continue;
+    const partner = findDatabase(db.store, ref);
+    if (partner) stores.set(ref.docId, partner.store);
   }
   return [...stores.values()].flatMap(store => getDatabases(store));
 };

@@ -160,20 +160,19 @@ export const relationMenuItems = (property: Property): MenuConfig[] => {
     }),
   ];
 
+  // Read from the relation, not the candidates: those are on this page only.
   const targetDb = linkedDatabaseOf(db, property.id);
-  if (target && targetDb && !canWriteDatabase(targetDb)) {
+  const database = targetDb?.props.title$.value.toString() || untitled;
+  if (targetDb && !canWriteDatabase(targetDb)) {
     // The reverse would live in a doc this user cannot change.
     items.push(
       menu.action({
-        name: t('com.affine.database.relation.show-on', {
-          database: target.title || untitled,
-        }),
+        name: t('com.affine.database.relation.show-on', { database }),
         postfix: postfixText(t('com.affine.database.relation.read-only')),
         select: () => false,
       })
     );
-  } else if (target) {
-    const database = target.title || untitled;
+  } else if (targetDb) {
     // Wrapped to reach the open menu: it closes before asking, so a cancelled
     // switch never stays drawn in the state the user just refused.
     items.push(current =>
