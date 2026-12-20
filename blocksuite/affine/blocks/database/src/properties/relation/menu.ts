@@ -2,6 +2,7 @@ import {
   menu,
   type MenuConfig,
 } from '@blocksuite/affine-components/context-menu';
+import type { DatabaseBlockModel } from '@blocksuite/affine-model';
 import { NotificationProvider } from '@blocksuite/affine-shared/services';
 import type { Property } from '@blocksuite/data-view';
 import { html, type TemplateResult } from 'lit';
@@ -9,6 +10,7 @@ import { html, type TemplateResult } from 'lit';
 import {
   canWriteDatabase,
   type DatabaseRef,
+  resolveDatabase,
   whenLoaded,
 } from './database-ref.js';
 import {
@@ -31,6 +33,13 @@ import {
 
 /** How long choosing a database waits for docs that are still loading. */
 const RETARGET_TIMEOUT_MS = 15_000;
+
+/**
+ * The latest database choice per relation that still waits for docs or the
+ * user. A newer choice replaces it, so an older one that finishes waiting
+ * later does not win.
+ */
+const pendingRetargets = new WeakMap<DatabaseBlockModel, Map<string, symbol>>();
 
 const VIEW_DEPENDANT_KEYS = {
   filter: 'com.affine.database.relation.dependant.filter',
@@ -147,21 +156,33 @@ export const relationMenuItems = (property: Property): MenuConfig[] => {
   const untitled = t('com.affine.database.relation.untitled');
   const notification = ctx.std.getOptional(NotificationProvider);
 
-  // Choosing a database of another doc may have to wait for it, or for the
-  // old target's doc, to load: its reverse can be moved only then.
+  // Choosing a database whose doc, or the old target's, is still loading
+  // waits for it first: only then are the links and the reverse that would
+  // be removed known, so the confirmation can list them.
   const retarget = async (target: DatabaseRef) => {
-    if (!(await confirmRetarget(ctx, property.id))) return;
-    if (retargetRelation(db, property.id, target)) return;
-    notification?.toast(t('com.affine.database.relation.loading'));
-    const previous = linkedDatabaseRef(db, property.id);
-    const loaded = await whenLoaded(
-      db.store,
-      [previous, target],
-      RETARGET_TIMEOUT_MS
-    );
-    if (!loaded || !retargetRelation(db, property.id, target)) {
-      notification?.toast(t('com.affine.database.relation.not-available'));
+    const token = Symbol();
+    let pending = pendingRetargets.get(db);
+    if (!pending) {
+      pending = new Map();
+      pendingRetargets.set(db, pending);
     }
+    pending.set(property.id, token);
+    const stale = () => pending.get(property.id) !== token;
+    const refs = [linkedDatabaseRef(db, property.id), target];
+    const loading = refs.some(
+      ref => ref && resolveDatabase(db.store, ref).status === 'loading'
+    );
+    if (loading) {
+      notification?.toast(t('com.affine.database.relation.loading'));
+      const loaded = await whenLoaded(db.store, refs, RETARGET_TIMEOUT_MS);
+      if (stale()) return;
+      if (!loaded) {
+        notification?.toast(t('com.affine.database.relation.not-available'));
+        return;
+      }
+    }
+    if (!(await confirmRetarget(ctx, property.id)) || stale()) return;
+    retargetRelation(db, property.id, target);
   };
 
   const items: MenuConfig[] = [

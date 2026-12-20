@@ -36,6 +36,7 @@ import {
   FeatureFlagService,
   LinkedDatabaseProvider,
   type LinkedDatabaseService,
+  NotificationProvider,
 } from '@blocksuite/affine-shared/services';
 import { type Store, Text } from '@blocksuite/store';
 import {
@@ -53,6 +54,98 @@ const textsOf = (node: unknown): string[] => {
   if ('values' in node) return textsOf(node.values);
   const { content } = node as { content?: unknown };
   return typeof content === 'function' ? textsOf(content()) : [];
+};
+
+/** The first object in a rendered lit template that `match` accepts. */
+const findInTemplate = <T>(
+  node: unknown,
+  match: (value: object) => value is T
+): T | undefined => {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findInTemplate(child, match);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (!node || typeof node !== 'object') return undefined;
+  if (match(node)) return node;
+  return findInTemplate((node as { values?: unknown }).values, match);
+};
+
+const isSubMenuData = (value: object): value is { options: MenuOptions } =>
+  'options' in value && !!(value as { options: MenuOptions }).options?.items;
+
+type ActionData = {
+  select: () => void;
+  class: Record<string, boolean>;
+};
+const isActionData = (value: object): value is ActionData =>
+  'select' in value && 'content' in value;
+
+/**
+ * The "Linked database" submenu of relation `relationId` of `db`, rendered by
+ * a stand-in for the context menu that filters items by the typed query as
+ * the real one does. `std` provides the app's services, none by default.
+ */
+const openLinkedDatabaseMenu = (
+  db: DatabaseBlockModel,
+  relationId: string,
+  std: { getOptional: (key: unknown) => unknown } = {
+    getOptional: () => undefined,
+  }
+) => {
+  const services = new Map<unknown, unknown>([
+    [EditorHostKey, { std }],
+    [DatabaseBlockModelKey, db],
+  ]);
+  const property = {
+    id: relationId,
+    view: { serviceGet: (key: unknown) => services.get(key) },
+    readonly$: { value: false },
+  };
+  const [item] = relationColumnConfig.renderer.menuItems!(property as never);
+  const searchName$ = signal('');
+  const fakeMenu = {
+    searchName$,
+    showSearch$: { value: false },
+    search: (name: string) =>
+      name.toLowerCase().includes(searchName$.value.toLowerCase()),
+    renderItems(items: MenuConfig[]) {
+      return items
+        .map((config, index) => config(this as never, index))
+        .filter(Boolean);
+    },
+  };
+  const rendered = item(fakeMenu as never, 0);
+  const { options } = findInTemplate(rendered, isSubMenuData)!;
+  const nodes = () =>
+    options.items
+      .map(config => config(fakeMenu as never, 0))
+      .filter(Boolean)
+      .flatMap(node => {
+        const values = (node as { values?: unknown[] }).values;
+        return Array.isArray(values?.[0]) ? values[0] : [node];
+      });
+  const textOf = (node: unknown) =>
+    textsOf(node)
+      .filter(text => !text.startsWith('css-'))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  return {
+    postfix: textsOf(rendered).join(' '),
+    type: (query: string) => {
+      searchName$.value = query;
+    },
+    /** The text of each entry, as listed. */
+    entries: () => nodes().map(textOf),
+    /** The entry whose text starts with `text`. */
+    entry: (text: string) => {
+      const node = nodes().find(n => textOf(n).startsWith(text));
+      return node && findInTemplate(node, isActionData);
+    },
+  };
 };
 
 /** A tiny seeded PRNG, so a failing random sequence can be replayed. */
@@ -539,77 +632,8 @@ describe('relations across docs', () => {
         return items.map(item => textsOf(item(fakeMenu, 0)).join(' '));
       };
 
-      /** The options of the submenu a rendered menu item opens. */
-      const subMenuOptionsOf = (node: unknown): MenuOptions | undefined => {
-        if (Array.isArray(node)) {
-          for (const child of node) {
-            const found = subMenuOptionsOf(child);
-            if (found) return found;
-          }
-          return undefined;
-        }
-        if (!node || typeof node !== 'object') return undefined;
-        const { options, values } = node as {
-          options?: MenuOptions;
-          values?: unknown;
-        };
-        return options?.items ? options : subMenuOptionsOf(values);
-      };
-
-      /**
-       * The "Linked database" submenu: its texts as the menu renders them for
-       * the query typed into its search field, one entry per item.
-       */
-      const linkedDatabaseMenu = () => {
-        const services = new Map<unknown, unknown>([
-          [EditorHostKey, { std: { getOptional: () => undefined } }],
-          [DatabaseBlockModelKey, projects],
-        ]);
-        const property = {
-          id: relationId,
-          view: { serviceGet: (key: unknown) => services.get(key) },
-          readonly$: { value: false },
-        };
-        const [item] = relationColumnConfig.renderer.menuItems!(
-          property as never
-        );
-        const searchName$ = signal('');
-        const fakeMenu = {
-          searchName$,
-          showSearch$: { value: false },
-          search: (name: string) =>
-            name.toLowerCase().includes(searchName$.value.toLowerCase()),
-          renderItems(items: MenuConfig[]) {
-            return items
-              .map((config, index) => config(this as never, index))
-              .filter(Boolean);
-          },
-        };
-        const rendered = item(fakeMenu as never, 0);
-        const options = subMenuOptionsOf(rendered)!;
-        return {
-          postfix: textsOf(rendered).join(' '),
-          options,
-          type: (query: string) => {
-            searchName$.value = query;
-          },
-          entries: () =>
-            options.items
-              .map(config => config(fakeMenu as never, 0))
-              .filter(Boolean)
-              .flatMap(node => {
-                const values = (node as { values?: unknown[] }).values;
-                return Array.isArray(values?.[0]) ? values[0] : [node];
-              })
-              .map(node =>
-                textsOf(node)
-                  .filter(text => !text.startsWith('css-'))
-                  .join(' ')
-                  .replace(/\s+/g, ' ')
-                  .trim()
-              ),
-        };
-      };
+      const linkedDatabaseMenu = () =>
+        openLinkedDatabaseMenu(projects, relationId);
 
       /** Lets the debounced search of the submenu finish. */
       const settle = async () => {
@@ -629,12 +653,13 @@ describe('relations across docs', () => {
           const menu = linkedDatabaseMenu();
           expect(menu.entries()).toEqual(['Local']);
           await settle();
-          // The own database and the own doc's search hits are left out;
-          // the current target is marked with an icon after its doc title.
+          // The own database and the own doc's search hits are left out.
           const entries = menu.entries();
           expect(entries).toHaveLength(2);
           expect(entries[0]).toBe('Local');
-          expect(entries[1]).toMatch(/^Tasks Doc B .+/);
+          expect(entries[1]).toMatch(/^Tasks Doc B/);
+          expect(menu.entry('Tasks')?.class['selected-item']).toBe(true);
+          expect(menu.entry('Local')?.class['selected-item']).toBe(false);
         });
 
         test('shows a target in another doc with its doc title', () => {
@@ -948,6 +973,45 @@ describe('loading another doc', () => {
         .catch(() => {});
       await vi.advanceTimersByTimeAsync(1000);
       expect(lateLoaded).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('choosing a database waits for the old target, then asks', async () => {
+    vi.useFakeTimers();
+    try {
+      const local = projects.store.getModelById(
+        projects.store.addBlock(
+          'affine:database',
+          { columns: [], title: new Text('Local') },
+          projects.parent!.id
+        )
+      ) as DatabaseBlockModel;
+      const notification = {
+        toast: vi.fn(),
+        confirm: vi.fn(async () => true),
+      };
+      const menu = openLinkedDatabaseMenu(projects, relationId, {
+        getOptional: key =>
+          key === NotificationProvider ? notification : undefined,
+      });
+      menu.entry('Local')!.select();
+      await vi.advanceTimersByTimeAsync(10);
+      // Its links and reverse are not known yet, so nothing is asked or
+      // written until the doc has loaded.
+      expect(notification.toast).toHaveBeenCalledWith(
+        'com.affine.database.relation.loading'
+      );
+      expect(notification.confirm).not.toHaveBeenCalled();
+
+      deliverDocC();
+      onReady?.();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(notification.confirm).toHaveBeenCalledTimes(1);
+      expect(
+        projects.props.columns.find(c => c.id === relationId)?.data
+      ).toEqual({ targetDatabaseId: local.id });
     } finally {
       vi.useRealTimers();
     }

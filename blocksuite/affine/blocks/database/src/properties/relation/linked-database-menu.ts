@@ -10,7 +10,6 @@ import { signal } from '@preact/signals-core';
 import { html } from 'lit';
 
 import {
-  relationEmptyStyle,
   relationMenuDocTitleStyle,
   relationMenuHintStyle,
 } from './cell-renderer-css.js';
@@ -26,9 +25,6 @@ import { linkedDatabaseRef } from './resolve.js';
 
 /** How long typing pauses before the workspace is searched. */
 const SEARCH_DELAY_MS = 200;
-
-/** Most databases of other docs listed at once. */
-const RESULT_LIMIT = 20;
 
 /**
  * Databases of other docs matching what is typed in a menu. Each new query
@@ -67,9 +63,9 @@ class LinkedDatabaseSearch {
           .searchDatabases(text, controller.signal)
           .then(found => {
             if (controller.signal.aborted) return;
-            this.results$.value = found
-              .filter(candidate => candidate.docId !== this.ownDocId)
-              .slice(0, RESULT_LIMIT);
+            this.results$.value = found.filter(
+              candidate => candidate.docId !== this.ownDocId
+            );
           })
           .catch(error => {
             if (!controller.signal.aborted) console.error(error);
@@ -144,7 +140,7 @@ export const linkedDatabaseSubMenu = (
     const selected = isSameDatabase(ref, current);
     return menu.action({
       // The menu filters items by name, so a doc title match keeps them.
-      name: docTitle === undefined ? name : `${name} ${docTitle}`,
+      name: docTitle === undefined ? name : `${name} ${docTitle || untitled}`,
       label: () => html`${name}`,
       info:
         docTitle === undefined
@@ -189,9 +185,7 @@ export const linkedDatabaseSubMenu = (
             !menuInstance.searchName$.value
           ) {
             return html`<div class="${relationMenuHintStyle}">
-              <span class="${relationEmptyStyle}"
-                >${t('com.affine.database.relation.linked-database.none')}</span
-              >
+              ${t('com.affine.database.relation.linked-database.none')}
             </div>`;
           }
           return undefined;

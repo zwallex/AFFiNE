@@ -94,7 +94,9 @@ abstract class RelationCellBase<
   });
 
   /** Whether a gone database is pointed out, or the cell just stays empty. */
-  protected readonly showsMissing: boolean = true;
+  protected get showsMissing(): boolean {
+    return true;
+  }
 
   /** The database whose rows the picker lists: the other side of the link. */
   protected readonly pickFrom$ = computed(() => this.linked$.value?.target);
@@ -214,7 +216,9 @@ export class RelationCell extends RelationCellBase<RelationPropertyData> {
 export class ReverseRelationCell extends RelationCellBase<ReverseRelationPropertyData> {
   // A reverse whose relation is gone is left over, not broken: it shows
   // nothing until it is deleted.
-  protected override readonly showsMissing = false;
+  protected override get showsMissing(): boolean {
+    return false;
+  }
 
   /** Toggles write the source cells, so their doc must be writable too. */
   protected override get editable(): boolean {
