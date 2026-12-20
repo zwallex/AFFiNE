@@ -112,7 +112,7 @@ export interface LinkedDatabaseService {
   /** Databases of other docs matching `query` (empty: most recently updated docs). */
   searchDatabases(
     query: string,
-    signal: AbortSignal,
+    signal: AbortSignal
   ): Promise<
     {
       docId: string;
@@ -134,8 +134,12 @@ export interface LinkedDatabaseService {
   indexing$: ReadonlySignal<boolean>;
 }
 
-export const LinkedDatabaseProvider = createIdentifier<LinkedDatabaseService>("AffineLinkedDatabaseService");
-export function LinkedDatabaseExtension(service: LinkedDatabaseService): ExtensionType;
+export const LinkedDatabaseProvider = createIdentifier<LinkedDatabaseService>(
+  'AffineLinkedDatabaseService'
+);
+export function LinkedDatabaseExtension(
+  service: LinkedDatabaseService
+): ExtensionType;
 ```
 
 - App side (`packages/frontend/core/src/blocksuite/view-extensions/editor-view/linked-database.ts`, new): `patchLinkedDatabase(framework)` next to `patchTranslation` in `editor-view.tsx`.
