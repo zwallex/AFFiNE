@@ -38,7 +38,13 @@ export {
   resolveLinkedRows,
 } from './relation/resolve.js';
 export * from './relation-filter/compute.js';
-export * from './rollup/compute.js';
+export {
+  computeRollup,
+  createRollupWalk,
+  type RollupPropertyData,
+  rollupStatistics,
+  type RollupWalk,
+} from './rollup/compute.js';
 const {
   checkboxPropertyConfig,
   datePropertyConfig,

@@ -1,9 +1,14 @@
 import type { DatabaseBlockModel } from '@blocksuite/affine-model';
-import type { Store } from '@blocksuite/store';
+import {
+  type DataSource,
+  type StatisticsConfig,
+  statisticsFor,
+  t,
+} from '@blocksuite/data-view';
+import zod from 'zod';
 
-import { getCell } from '../../utils/block-utils.js';
+import type { DataSourceOf } from '../../context/database-model.js';
 import { getColumn } from '../../utils/database-lookup.js';
-import { REVERSE_RELATION_TYPE } from '../relation/data.js';
 import { MAX_RELATION_DEPTH, resolveLinkedRows } from '../relation/resolve.js';
 
 /**
@@ -13,175 +18,211 @@ import { MAX_RELATION_DEPTH, resolveLinkedRows } from '../relation/resolve.js';
  */
 export const ROLLUP_TYPE = 'rollup';
 
-export const ROLLUP_CALCS = [
-  'count',
-  'countChecked',
-  'percentChecked',
-  'sum',
-  'avg',
-  'min',
-  'max',
-] as const;
+/** The statistic that needs no target property: the number of linked rows. */
+export const COUNT_ALL = 'count-all';
 
-export type RollupCalc = (typeof ROLLUP_CALCS)[number];
-
-export type RollupDisplay = 'number' | 'bar';
-
-export type RollupPropertyData = {
-  /** How the value reads in the cell: a plain number, or a filled bar. */
-  display: RollupDisplay;
+/** Column data of a rollup property. */
+export const rollupDataSchema = zod.object({
   /** The relation (or reverse relation) property on this row to walk. */
-  relationPropertyId: string;
-  /** The property to read on each linked row. Ignored by `count`. */
-  targetPropertyId: string;
-  calc: RollupCalc;
+  relationPropertyId: zod.string(),
+  /** The property to read on each linked row. Ignored by `count-all`. */
+  targetPropertyId: zod.string(),
+  /** A column statistic type, such as `count-all`, `sum` or `percent-empty`. */
+  calc: zod.string(),
+  /** How the value reads in the cell: a plain number, or a filled bar. */
+  display: zod.enum(['number', 'bar']),
+});
+
+/** Column data of a rollup property. */
+export type RollupPropertyData = zod.infer<typeof rollupDataSchema>;
+
+/**
+ * Calculation names stored by earlier versions of the rollup, by the
+ * statistic that replaces each, so existing rollups keep a value without a
+ * migration. The value follows the statistic: "checked" counts truthy values,
+ * percentages keep two decimals, and an empty relation has no sum.
+ */
+const LEGACY_CALCS: Record<string, string> = {
+  count: COUNT_ALL,
+  countChecked: 'count-not-empty',
+  percentChecked: 'percent-not-empty',
+  avg: 'average',
 };
 
-const toNumber = (value: unknown): number | undefined => {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'boolean') return value ? 1 : 0;
-  return undefined;
-};
+/** The statistic type a rollup's `calc` stands for. */
+export const rollupStatistic = (calc: string | undefined): string =>
+  calc ? (LEGACY_CALCS[calc] ?? calc) : COUNT_ALL;
 
-const isChecked = (value: unknown): boolean =>
-  value === true || value === 1 || value === '1';
+/** Whether a rollup's value is a percentage, so the cell shows a `%`. */
+export const isPercentRollup = (calc: string | undefined): boolean =>
+  rollupStatistic(calc).startsWith('percent-');
+
+/**
+ * The statistics a rollup can calculate over `targetPropertyId` of `target`:
+ * the ones the column footer offers for that property. Without a target
+ * property only `count-all` applies.
+ */
+export const rollupStatistics = (
+  target: DataSource | undefined,
+  targetPropertyId: string | undefined
+): StatisticsConfig[] => {
+  const dataType =
+    targetPropertyId && target?.propertyDataTypeGet(targetPropertyId);
+  const groups = statisticsFor(dataType || t.unknown.instance());
+  const all = Object.values(groups).flatMap(group => Object.values(group));
+  return dataType ? all : all.filter(s => s.type === COUNT_ALL);
+};
 
 /**
  * State shared by one top-level evaluation. Only finished results that did
- * not depend on how they were reached are memoised: a value cut short by the
- * visited set or the depth cap is specific to its path, so caching it would
- * hand a truncated answer to a path that could have finished.
- *
- * A row that finished without being cut short cannot reach any of its own
- * ancestors (that would be a cycle, and the visited set would have cut it), so
- * its value is the same from every path and the cached copy is exact.
+ * not depend on how they were reached are memoised: a value cut short by a
+ * cycle or the depth cap is specific to its path, so caching it would hand a
+ * truncated answer to a path that could have finished.
  */
-type Walk = {
+export type RollupWalk = {
+  dataSourceOf: DataSourceOf;
   memo: Map<string, number | undefined>;
 };
 
+/**
+ * A fresh walk per call, so each read sees current data; share one across
+ * several reads that happen together, as a relation filter testing many rows
+ * does, so rows they have in common are worked out once.
+ */
+export const createRollupWalk = (dataSourceOf: DataSourceOf): RollupWalk => ({
+  dataSourceOf,
+  memo: new Map(),
+});
+
 type Evaluated = {
   value: number | undefined;
-  /** True when a cycle or the depth cap cut the walk short below here. */
+  /** True when a cycle or the depth cap cut the evaluation short. */
   cut: boolean;
 };
 
 /**
- * Reads one property of one row, resolving it first if it is itself computed.
- * This is what makes a rollup of a rollup work: the inner one is evaluated
- * here, one level deeper, exactly as the outer one was.
+ * Rollups being evaluated right now. Evaluation is synchronous, and a rollup
+ * can reach another one through a data source (a filtered relation that tests
+ * a rollup), where no state can be passed along. Tracking them here catches a
+ * rollup that reaches itself on any path, and caps how many rollups one value
+ * may depend on in a chain.
  */
-const readValue = (
-  store: Store,
-  db: DatabaseBlockModel,
-  rowId: string,
-  propertyId: string,
-  depth: number,
-  seen: Set<string>,
-  walk: Walk
-): { value: unknown; cut: boolean } => {
-  const column = getColumn(db, propertyId);
-  if (!column) return { value: undefined, cut: false };
-  if (column.type === ROLLUP_TYPE) {
-    return evaluate(store, db, rowId, propertyId, depth, seen, walk);
-  }
-  if (column.type === REVERSE_RELATION_TYPE) {
-    return {
-      value: [...(resolveLinkedRows(db, rowId, propertyId)?.rowIds ?? [])],
-      cut: false,
-    };
-  }
-  return { value: getCell(db, rowId, propertyId)?.value, cut: false };
-};
+const inProgress = new Set<string>();
 
-const evaluate = (
-  store: Store,
-  db: DatabaseBlockModel,
-  rowId: string,
-  propertyId: string,
-  depth: number,
-  seen: Set<string>,
-  walk: Walk
-): Evaluated => {
-  if (depth > MAX_RELATION_DEPTH) return { value: undefined, cut: true };
-  // A rollup that reaches itself would otherwise recurse until the cap; bail
-  // at the first repeat so a cycle costs one pass, not eight.
-  const key = `${db.id}:${rowId}:${propertyId}`;
-  if (seen.has(key)) return { value: undefined, cut: true };
-  // Rows reached along several paths -- a task shared by two projects in the
-  // same team -- are worked out once per walk instead of once per path.
-  if (walk.memo.has(key)) return { value: walk.memo.get(key), cut: false };
-  const nextSeen = new Set(seen).add(key);
+/**
+ * How many evaluations have been cut short so far. A read through a data
+ * source cannot report that it was cut; comparing this before and after the
+ * read tells.
+ */
+let cutCount = 0;
 
-  const column = getColumn(db, propertyId);
-  if (!column) return { value: undefined, cut: false };
-  const { relationPropertyId, targetPropertyId, calc } =
-    column.data as Partial<RollupPropertyData>;
-  if (!relationPropertyId || !calc) return { value: undefined, cut: false };
-
-  const linked = resolveLinkedRows(db, rowId, relationPropertyId);
-  let result: Evaluated;
-  if (!linked) {
-    result = { value: undefined, cut: false };
-  } else if (calc === 'count') {
-    result = { value: linked.rowIds.length, cut: false };
-  } else if (!targetPropertyId) {
-    result = { value: undefined, cut: false };
-  } else {
-    let cut = false;
-    const values = linked.rowIds.map(id => {
-      const read = readValue(
-        store,
-        linked.target,
-        id,
-        targetPropertyId,
-        depth + 1,
-        nextSeen,
-        walk
-      );
-      cut ||= read.cut;
-      return read.value;
-    });
-    result = { value: aggregate(calc, values), cut };
-  }
-  if (!result.cut) walk.memo.set(key, result.value);
-  return result;
-};
-
-const aggregate = (calc: RollupCalc, values: unknown[]): number | undefined => {
-  if (calc === 'count') return values.length;
-  if (calc === 'countChecked') return values.filter(isChecked).length;
-  if (calc === 'percentChecked') {
-    if (values.length === 0) return 0;
-    return Math.round((values.filter(isChecked).length / values.length) * 100);
-  }
-
-  const numbers = values
-    .map(toNumber)
-    .filter((n): n is number => n !== undefined);
-  if (numbers.length === 0) return calc === 'sum' ? 0 : undefined;
-  if (calc === 'sum') return numbers.reduce((a, b) => a + b, 0);
-  if (calc === 'avg') {
-    const mean = numbers.reduce((a, b) => a + b, 0) / numbers.length;
-    return Math.round(mean * 100) / 100;
-  }
-  if (calc === 'min') return Math.min(...numbers);
-  return Math.max(...numbers);
+/**
+ * Statistics format their result for the column footer ("12.5", "50.00%",
+ * "None"), rounded to two decimals. A rollup keeps the number so it can be
+ * sorted, drawn as a bar and rolled up again.
+ */
+const toNumber = (formatted: string): number | undefined => {
+  const value = Number.parseFloat(formatted);
+  return Number.isFinite(value) ? value : undefined;
 };
 
 /**
- * A fresh walk per call, so each read sees current data; pass `walk` to share
- * the memo across several reads that happen together, as a relation filter
- * testing many rows does.
+ * Reads `propertyId` of linked rows as the target table shows them. Nested
+ * rollups are evaluated here so they share the walk; everything else,
+ * including titles and other derived values, comes from the data source.
+ * Everything that does not depend on the row is looked up once.
  */
-export const createRollupWalk = (): Walk => ({ memo: new Map() });
+const jsonReader = (
+  dataSource: DataSource,
+  db: DatabaseBlockModel,
+  propertyId: string,
+  walk: RollupWalk
+): ((rowId: string) => { value: unknown; cut: boolean }) => {
+  if (getColumn(db, propertyId)?.type === ROLLUP_TYPE) {
+    return rowId => evaluate(db, rowId, propertyId, walk);
+  }
+  const type = dataSource.propertyTypeGet(propertyId);
+  const toJson = type
+    ? dataSource.propertyMetaGet(type)?.config.rawValue.toJson
+    : undefined;
+  const data = dataSource.propertyDataGet(propertyId);
+  return rowId => {
+    const cutBefore = cutCount;
+    const value = toJson?.({
+      value: dataSource.cellValueGet(rowId, propertyId),
+      data,
+      dataSource,
+    });
+    return { value, cut: cutCount !== cutBefore };
+  };
+};
 
-export const computeRollup = (
-  store: Store,
+const aggregate = (
+  db: DatabaseBlockModel,
+  rowIds: readonly string[],
+  data: RollupPropertyData,
+  walk: RollupWalk
+): Evaluated => {
+  const statistic = rollupStatistic(data.calc);
+  if (statistic === COUNT_ALL) return { value: rowIds.length, cut: false };
+
+  const dataSource = walk.dataSourceOf(db);
+  const impl = rollupStatistics(dataSource, data.targetPropertyId).find(
+    s => s.type === statistic
+  )?.impl;
+  const type = dataSource.propertyTypeGet(data.targetPropertyId);
+  const meta = type ? dataSource.propertyMetaGet(type) : undefined;
+  if (!impl || !meta) return { value: undefined, cut: false };
+
+  const read = jsonReader(dataSource, db, data.targetPropertyId, walk);
+  let cut = false;
+  const values = rowIds.map(id => {
+    const result = read(id);
+    cut ||= result.cut;
+    return result.value;
+  });
+  return { value: toNumber(impl(values, { meta, dataSource })), cut };
+};
+
+const evaluate = (
   db: DatabaseBlockModel,
   rowId: string,
   propertyId: string,
-  depth = 0,
-  walk: Walk = createRollupWalk()
-): number | undefined =>
-  evaluate(store, db, rowId, propertyId, depth, new Set(), walk).value;
+  walk: RollupWalk
+): Evaluated => {
+  const key = `${db.store.id}:${db.id}:${rowId}:${propertyId}`;
+  if (inProgress.has(key) || inProgress.size > MAX_RELATION_DEPTH) {
+    cutCount++;
+    return { value: undefined, cut: true };
+  }
+  // Rows reached along several paths, such as a task shared by two projects
+  // of the same team, are worked out once per walk instead of once per path.
+  if (walk.memo.has(key)) return { value: walk.memo.get(key), cut: false };
+
+  const data = rollupDataSchema.safeParse(getColumn(db, propertyId)?.data).data;
+  const linked =
+    data?.relationPropertyId &&
+    resolveLinkedRows(db, rowId, data.relationPropertyId);
+  if (!data || !linked) return { value: undefined, cut: false };
+
+  inProgress.add(key);
+  try {
+    const result = aggregate(linked.target, linked.rowIds, data, walk);
+    if (!result.cut) walk.memo.set(key, result.value);
+    return result;
+  } finally {
+    inProgress.delete(key);
+  }
+};
+
+/**
+ * The value of rollup `propertyId` on `rowId`: a column statistic over one
+ * property of the rows its relation links to. A rollup that reaches itself,
+ * or a chain longer than `MAX_RELATION_DEPTH`, has no value.
+ */
+export const computeRollup = (
+  db: DatabaseBlockModel,
+  rowId: string,
+  propertyId: string,
+  walk: RollupWalk
+): number | undefined => evaluate(db, rowId, propertyId, walk).value;

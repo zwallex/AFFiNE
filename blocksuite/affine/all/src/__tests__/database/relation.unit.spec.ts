@@ -2,8 +2,10 @@ import {
   addProperty,
   computeRelationFilter,
   computeRollup,
+  createRollupWalk,
   DatabaseBlockDataSource,
   databaseBlockProperties,
+  databaseDataSourceOf,
   ensureReverseProperty,
   resolveLinkedRows,
   type ReverseRelationPropertyData,
@@ -229,7 +231,7 @@ describe('database relations (same doc)', () => {
     test.each([
       ['count', 'hours', 3],
       ['countChecked', 'done', 2],
-      ['percentChecked', 'done', 67],
+      ['percentChecked', 'done', 66.67],
       ['sum', 'hours', 10],
       ['avg', 'hours', 3.33],
       ['min', 'hours', 2],
@@ -240,10 +242,10 @@ describe('database relations (same doc)', () => {
       expect(source.cellValueGet(p1, id)).toBe(expected);
     });
 
-    test('empty relation: count 0, sum 0, avg empty', () => {
+    test('empty relation: count 0, sum and avg empty', () => {
       const source = new DatabaseBlockDataSource(projects);
       expect(source.cellValueGet(p3, rollup('count', hoursId))).toBe(0);
-      expect(source.cellValueGet(p3, rollup('sum', hoursId))).toBe(0);
+      expect(source.cellValueGet(p3, rollup('sum', hoursId))).toBeUndefined();
       expect(source.cellValueGet(p3, rollup('avg', hoursId))).toBeUndefined();
     });
 
@@ -270,7 +272,14 @@ describe('database relations (same doc)', () => {
         const column = projects.props.columns.find(c => c.id === onProjects)!;
         column.data = { ...column.data, targetPropertyId: onTasks };
       });
-      expect(computeRollup(store, projects, p1, onProjects)).toBe(0);
+      expect(
+        computeRollup(
+          projects,
+          p1,
+          onProjects,
+          createRollupWalk(databaseDataSourceOf)
+        )
+      ).toBeUndefined();
     });
   });
 
@@ -314,7 +323,9 @@ describe('database relations (same doc)', () => {
         display: 'number',
       });
       const id = filtered('gte', projectCount, 2);
-      expect(computeRelationFilter(store, projects, p1, id)).toEqual([t3]);
+      expect(
+        computeRelationFilter(projects, p1, id, databaseDataSourceOf)
+      ).toEqual([t3]);
     });
   });
 

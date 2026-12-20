@@ -28,7 +28,11 @@ import { type BlockModel } from '@blocksuite/store';
 import { computed, type ReadonlySignal, signal } from '@preact/signals-core';
 
 import { getIcon } from './block-icons.js';
-import { DatabaseBlockModelKey } from './context/database-model.js';
+import {
+  DatabaseBlockModelKey,
+  DataSourceOfKey,
+} from './context/database-model.js';
+import { EditorHostKey } from './context/host-context.js';
 import { getRowIcon } from './properties/icon/read.js';
 import { renderIconValue } from './properties/icon/render.js';
 import {
@@ -43,7 +47,10 @@ import {
 } from './properties/relation/lifecycle.js';
 import { resolveLinkedRows } from './properties/relation/resolve.js';
 import { computeRelationFilter } from './properties/relation-filter/compute.js';
-import { computeRollup } from './properties/rollup/compute.js';
+import {
+  computeRollup,
+  createRollupWalk,
+} from './properties/rollup/compute.js';
 import {
   addProperty,
   copyCellsByProperty,
@@ -125,16 +132,21 @@ export class DatabaseBlockDataSource extends DataSourceBase {
     rollup: {
       valueSet: () => {},
       valueGet: (rowId: string, propertyId: string) =>
-        computeRollup(this._model.store, this._model, rowId, propertyId),
+        computeRollup(
+          this._model,
+          rowId,
+          propertyId,
+          createRollupWalk(this.dataSourceOf)
+        ),
     },
     'relation-filter': {
       valueSet: () => {},
       valueGet: (rowId: string, propertyId: string) =>
         computeRelationFilter(
-          this._model.store,
           this._model,
           rowId,
-          propertyId
+          propertyId,
+          this.dataSourceOf
         ),
     },
     'relation-reverse': {
@@ -246,6 +258,7 @@ export class DatabaseBlockDataSource extends DataSourceBase {
     super();
     this._model = model; // ensure invariants first
     this.serviceSet(DatabaseBlockModelKey, model);
+    this.serviceSet(DataSourceOfKey, this.dataSourceOf);
     init?.(this); // then allow external initialisation
   }
 
@@ -259,6 +272,13 @@ export class DatabaseBlockDataSource extends DataSourceBase {
       this._batch = 0;
     });
   }
+
+  /**
+   * Reads other databases for rollups and filtered relations. The editor host
+   * goes along, so their titles resolve linked docs as their tables do.
+   */
+  private readonly dataSourceOf = (db: DatabaseBlockModel) =>
+    databaseDataSourceOf(db, this.serviceGet(EditorHostKey) ?? undefined);
 
   private getModelById(rowId: string): BlockModel | undefined {
     return this._model.children[this._model.childMap.value.get(rowId) ?? -1];
@@ -685,6 +705,28 @@ export class DatabaseBlockDataSource extends DataSourceBase {
     return this.viewMetaGet(view.mode);
   }
 }
+
+const dataSources = new WeakMap<DatabaseBlockModel, DatabaseBlockDataSource>();
+
+/**
+ * One shared data source per database block, for reading another database's
+ * cells the way its table shows them. It is created on first use and lives as
+ * long as the block.
+ */
+export const databaseDataSourceOf = (
+  model: DatabaseBlockModel,
+  host?: EditorHost
+): DatabaseBlockDataSource => {
+  let dataSource = dataSources.get(model);
+  if (!dataSource) {
+    dataSource = new DatabaseBlockDataSource(model);
+    dataSources.set(model, dataSource);
+  }
+  if (host && !dataSource.serviceGet(EditorHostKey)) {
+    dataSource.serviceSet(EditorHostKey, host);
+  }
+  return dataSource;
+};
 
 export const databaseViewInitTemplate = (
   datasource: DatabaseBlockDataSource,

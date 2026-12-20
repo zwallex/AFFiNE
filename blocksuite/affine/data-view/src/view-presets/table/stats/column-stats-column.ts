@@ -15,9 +15,7 @@ import { property } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 
 import type { Group } from '../../../core/group-by/trait.js';
-import { typeSystem } from '../../../core/index.js';
-import { statsFunctions } from '../../../core/statistics/index.js';
-import type { StatisticsConfig } from '../../../core/statistics/types.js';
+import { statisticsFor } from '../../../core/statistics/index.js';
 import type { TableProperty } from '../table-view-manager.js';
 
 const styles = css`
@@ -84,30 +82,7 @@ export class DatabaseColumnStatsCell extends SignalWatcher(
     return this.column.cells$.value.map(cell => cell.jsonValue$.value);
   });
 
-  groups$ = computed(() => {
-    const groups: Record<string, Record<string, StatisticsConfig>> = {};
-
-    statsFunctions.forEach(func => {
-      if (!typeSystem.unify(this.column.dataType$.value, func.dataType)) {
-        return;
-      }
-      if (!groups[func.group]) {
-        groups[func.group] = {};
-      }
-      const oldFunc = groups[func.group]?.[func.type];
-      if (!oldFunc || typeSystem.unify(func.dataType, oldFunc.dataType)) {
-        if (!func.impl) {
-          delete groups[func.group]?.[func.type];
-        } else {
-          const group = groups[func.group];
-          if (group) {
-            group[func.type] = func;
-          }
-        }
-      }
-    });
-    return groups;
-  });
+  groups$ = computed(() => statisticsFor(this.column.dataType$.value));
 
   openMenu = (ev: MouseEvent) => {
     const menus: MenuConfig[] = Object.entries(this.groups$.value).map(

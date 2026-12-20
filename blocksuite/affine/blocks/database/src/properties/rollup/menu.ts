@@ -1,70 +1,63 @@
 import type { MenuConfig } from '@blocksuite/affine-components/context-menu';
 import type { Property } from '@blocksuite/data-view';
 
+import { DataSourceOfKey } from '../../context/database-model.js';
 import {
   choiceSubMenu,
   relationMenuContext,
-  relationPropertiesOf,
+  throughRelationMenuItems,
 } from '../relation/menu-utils.js';
 import { linkedDatabaseOf } from '../relation/resolve.js';
-import { ROLLUP_CALCS, type RollupPropertyData } from './compute.js';
+import {
+  COUNT_ALL,
+  type RollupPropertyData,
+  rollupStatistic,
+  rollupStatistics,
+} from './compute.js';
 
 /**
  * The rollup's settings in its property menu: which relation to walk, which
- * property of the linked rows to read, how to aggregate and how to show it.
+ * property of the linked rows to read, which statistic to calculate and how
+ * to show it.
  */
 export const rollupMenuItems = (
   property: Property<unknown, unknown, Partial<RollupPropertyData>>
 ): MenuConfig[] => {
   const ctx = relationMenuContext(property);
-  if (!ctx || property.readonly$.value) return [];
+  const dataSourceOf = property.view.serviceGet(DataSourceOfKey);
+  if (!ctx || !dataSourceOf || property.readonly$.value) return [];
   const { db, t } = ctx;
   const data = property.data$.value;
   const notSetText = t('com.affine.database.relation.linked-database.not-set');
-  const untitled = t('com.affine.database.relation.untitled');
   const update = (patch: Partial<RollupPropertyData>) =>
     property.dataUpdate(current => ({ ...current, ...patch }));
-  const target = linkedDatabaseOf(db, data.relationPropertyId);
+  const statisticsOf = (next: Partial<RollupPropertyData>) => {
+    const target = linkedDatabaseOf(db, next.relationPropertyId);
+    return rollupStatistics(
+      target && dataSourceOf(target),
+      next.targetPropertyId
+    );
+  };
 
   return [
-    choiceSubMenu({
-      name: t('com.affine.database.relation.through-relation'),
-      current: data.relationPropertyId ?? '',
-      options: relationPropertiesOf(db).map(o => ({
-        id: o.id,
-        name: o.name || untitled,
-      })),
-      emptyText: t('com.affine.database.relation.add-relation-first'),
-      notSetText,
-      onSelect: id => {
-        // The rolled-up property belongs to the old relation's database. If
-        // the new one lands somewhere without it, it would quietly read 0.
-        const next = linkedDatabaseOf(db, id);
-        const keep = next?.props.columns$.value.some(
-          c => c.id === data.targetPropertyId
+    ...throughRelationMenuItems(ctx, {
+      data,
+      propertyName: t('com.affine.database.relation.rollup.property'),
+      update: patch => {
+        // A statistic of the old property's type may not apply to the new
+        // one; counting the linked rows always does.
+        const applies = statisticsOf({ ...data, ...patch }).some(
+          s => s.type === rollupStatistic(data.calc)
         );
-        update({
-          relationPropertyId: id,
-          ...(keep ? {} : { targetPropertyId: '' }),
-        });
+        update(applies ? patch : { ...patch, calc: COUNT_ALL });
       },
     }),
     choiceSubMenu({
-      name: t('com.affine.database.relation.rollup.property'),
-      current: data.targetPropertyId ?? '',
-      options: (target?.props.columns$.value ?? []).map(c => ({
-        id: c.id,
-        name: c.name || untitled,
-      })),
-      notSetText,
-      onSelect: id => update({ targetPropertyId: id }),
-    }),
-    choiceSubMenu({
       name: t('com.affine.database.relation.rollup.calculate'),
-      current: data.calc ?? '',
-      options: ROLLUP_CALCS.map(calc => ({
-        id: calc,
-        name: t(`com.affine.database.relation.rollup.calc.${calc}`),
+      current: rollupStatistic(data.calc),
+      options: statisticsOf(data).map(s => ({
+        id: s.type,
+        name: s.menuName ?? s.type,
       })),
       notSetText,
       onSelect: id => update({ calc: id }),
