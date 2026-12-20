@@ -12,9 +12,11 @@ import {
 } from '../../utils/database-lookup.js';
 import {
   parseLinkIds,
-  relationTargetId,
-  reverseRelationSource,
+  RELATION_TYPE,
+  relationTargetRef,
+  reverseRelationSourceRef,
 } from './data.js';
+import { findDatabase, isSameDatabase, refOf } from './database-ref.js';
 import { addReverseColumn } from './lifecycle.js';
 import { relationLinks$ } from './links.js';
 import {
@@ -29,8 +31,8 @@ import {
  * back everything it changed.
  */
 
-const targetIdOf = (db: DatabaseBlockModel, propertyId: string) =>
-  relationTargetId(getColumn(db, propertyId));
+const targetRefOf = (db: DatabaseBlockModel, propertyId: string) =>
+  relationTargetRef(getColumn(db, propertyId), db.store.id);
 
 export type RelationCandidate = {
   id: string;
@@ -43,13 +45,13 @@ export const relationCandidates = (
   db: DatabaseBlockModel,
   propertyId: string
 ): RelationCandidate[] => {
-  const current = targetIdOf(db, propertyId);
+  const current = targetRefOf(db, propertyId);
   return getDatabases(db.store)
     .filter(candidate => candidate.id !== db.id)
     .map(candidate => ({
       id: candidate.id,
       title: candidate.props.title$.value.toString(),
-      selected: candidate.id === current,
+      selected: isSameDatabase(refOf(candidate), current),
     }));
 };
 
@@ -76,17 +78,27 @@ export const retargetRelation = (
   propertyId: string,
   targetDatabaseId: string
 ): void => {
-  const previousId = targetIdOf(db, propertyId);
-  if (previousId === undefined || previousId === targetDatabaseId) return;
+  if (getColumn(db, propertyId)?.type !== RELATION_TYPE) return;
+  const previousRef = targetRefOf(db, propertyId);
   const store = db.store;
-  const previous = getDatabase(store, previousId);
-  const twoWay = previousId === '' || !!findReverseProperty(db, propertyId);
+  if (
+    isSameDatabase(previousRef, {
+      docId: store.id,
+      databaseId: targetDatabaseId,
+    })
+  ) {
+    return;
+  }
+  const previous = findDatabase(store, previousRef);
+  const twoWay = !previousRef || !!findReverseProperty(db, propertyId);
 
   store.captureSync();
   store.transact(() => {
-    updateProperty(db, propertyId, column => ({
-      data: { ...column.data, targetDatabaseId },
-    }));
+    // The new target is on this page, which a relation stores without a doc.
+    updateProperty(db, propertyId, ({ data }) => {
+      const { targetDocId: _, ...rest } = data;
+      return { data: { ...rest, targetDatabaseId } };
+    });
 
     const stale = Object.fromEntries(
       db.children
@@ -111,7 +123,7 @@ export const setRelationTwoWay = (
   propertyId: string,
   on: boolean
 ): void => {
-  const target = getDatabase(db.store, targetIdOf(db, propertyId));
+  const target = findDatabase(db.store, targetRefOf(db, propertyId));
   if (!target) return;
   db.store.captureSync();
   db.store.transact(() => {
@@ -163,15 +175,18 @@ export const toggleReverseLink = (
   rowId: string,
   sourceRowId: string
 ): void => {
-  const pairing = reverseRelationSource(getColumn(db, reversePropertyId));
-  const source = getDatabase(db.store, pairing?.sourceDatabaseId);
+  const pairing = reverseRelationSourceRef(
+    getColumn(db, reversePropertyId),
+    db.store.id
+  );
+  const source = findDatabase(db.store, pairing?.database);
   if (!pairing || !source) return;
-  const links = relationLinks$(source, pairing.sourcePropertyId).value;
-  if (links?.target !== db) return;
+  const links = relationLinks$(source, pairing.propertyId).value;
+  if (!links || !isSameDatabase(refOf(links.target), refOf(db))) return;
   const current = links.backward.get(rowId) ?? [];
   setReverseLinks(
     source,
-    pairing.sourcePropertyId,
+    pairing.propertyId,
     rowId,
     current.includes(sourceRowId)
       ? current.filter(id => id !== sourceRowId)

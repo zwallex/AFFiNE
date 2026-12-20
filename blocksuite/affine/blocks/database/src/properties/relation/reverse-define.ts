@@ -4,6 +4,7 @@ import {
   linkIdsSchema,
   linkNamesSchema,
   reverseRelationDataSchema,
+  type ReverseRelationPropertyData,
 } from './data.js';
 import { databaseInDoc, rowNames } from './links.js';
 
@@ -21,7 +22,10 @@ export const reverseRelationPropertyModelConfig =
     hide: true,
     propertyData: {
       schema: reverseRelationDataSchema,
-      default: () => ({ sourceDatabaseId: '', sourcePropertyId: '' }),
+      default: (): ReverseRelationPropertyData => ({
+        sourceDatabaseId: '',
+        sourcePropertyId: '',
+      }),
     },
     jsonValue: {
       schema: linkNamesSchema,
@@ -32,14 +36,22 @@ export const reverseRelationPropertyModelConfig =
       schema: linkIdsSchema,
       default: () => [],
       toString: ({ value, data, dataSource }) => {
-        const source = databaseInDoc(dataSource, data.sourceDatabaseId);
+        const source = databaseInDoc(
+          dataSource,
+          data.sourceDatabaseId,
+          data.sourceDocId
+        );
         return (source ? rowNames(source, value, dataSource) : value).join(
           ', '
         );
       },
       fromString: () => ({ value: [] }),
       toJson: ({ value, data, dataSource }) => {
-        const source = databaseInDoc(dataSource, data.sourceDatabaseId);
+        const source = databaseInDoc(
+          dataSource,
+          data.sourceDatabaseId,
+          data.sourceDocId
+        );
         return source ? rowNames(source, value, dataSource) : [];
       },
       fromJson: () => [],

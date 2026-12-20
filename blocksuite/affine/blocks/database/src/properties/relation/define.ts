@@ -1,21 +1,26 @@
 import { propertyType, t } from '@blocksuite/data-view';
 
-import { linkIdsSchema, linkNamesSchema, relationDataSchema } from './data.js';
+import {
+  linkIdsSchema,
+  linkNamesSchema,
+  relationDataSchema,
+  type RelationPropertyData,
+} from './data.js';
 import { databaseInDoc, rowIdsFromNames, rowNames } from './links.js';
 
 export const relationColumnType = propertyType('relation');
 
 /**
- * A relation links rows of its database to rows of another database in the
- * same doc. The stored value is the list of target row ids. As text (copy,
- * export, filters) a relation reads as the names of those rows, and pasted
- * text is matched back to rows by id or title.
+ * A relation links rows of its database to rows of another database, in the
+ * same doc or another one. The stored value is the list of target row ids.
+ * As text (copy, export, filters) a relation reads as the names of those
+ * rows, and pasted text is matched back to rows by id or title.
  */
 export const relationPropertyModelConfig = relationColumnType.modelConfig({
   name: 'Relation',
   propertyData: {
     schema: relationDataSchema,
-    default: () => ({ targetDatabaseId: '' }),
+    default: (): RelationPropertyData => ({ targetDatabaseId: '' }),
   },
   jsonValue: {
     schema: linkNamesSchema,
@@ -26,12 +31,20 @@ export const relationPropertyModelConfig = relationColumnType.modelConfig({
     schema: linkIdsSchema,
     default: () => [],
     toString: ({ value, data, dataSource }) => {
-      const target = databaseInDoc(dataSource, data.targetDatabaseId);
+      const target = databaseInDoc(
+        dataSource,
+        data.targetDatabaseId,
+        data.targetDocId
+      );
       // Without a data source (e.g. doc export) the ids are all there is.
       return (target ? rowNames(target, value, dataSource) : value).join(', ');
     },
     fromString: ({ value, data, dataSource }) => {
-      const target = databaseInDoc(dataSource, data.targetDatabaseId);
+      const target = databaseInDoc(
+        dataSource,
+        data.targetDatabaseId,
+        data.targetDocId
+      );
       return {
         value: target
           ? rowIdsFromNames(target, value.split(','), dataSource)
@@ -39,11 +52,19 @@ export const relationPropertyModelConfig = relationColumnType.modelConfig({
       };
     },
     toJson: ({ value, data, dataSource }) => {
-      const target = databaseInDoc(dataSource, data.targetDatabaseId);
+      const target = databaseInDoc(
+        dataSource,
+        data.targetDatabaseId,
+        data.targetDocId
+      );
       return target ? rowNames(target, value, dataSource) : [];
     },
     fromJson: ({ value, data, dataSource }) => {
-      const target = databaseInDoc(dataSource, data.targetDatabaseId);
+      const target = databaseInDoc(
+        dataSource,
+        data.targetDatabaseId,
+        data.targetDocId
+      );
       return target ? rowIdsFromNames(target, value, dataSource) : [];
     },
   },

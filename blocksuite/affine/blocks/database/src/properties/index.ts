@@ -19,6 +19,15 @@ export type {
   ReverseRelationPropertyData,
 } from './relation/data.js';
 export {
+  type DatabaseRef,
+  type DocLoader,
+  isSameDatabase,
+  refOf,
+  registerDocLoader,
+  resolveDatabase,
+  type ResolvedDatabase,
+} from './relation/database-ref.js';
+export {
   countRelationLinks,
   type RelationCandidate,
   relationCandidates,

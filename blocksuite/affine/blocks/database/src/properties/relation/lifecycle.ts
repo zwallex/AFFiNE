@@ -5,11 +5,12 @@ import type {
 import zod from 'zod';
 
 import { addProperty } from '../../utils/block-utils.js';
-import { getDatabase, getDatabases } from '../../utils/database-lookup.js';
+import { getDatabases } from '../../utils/database-lookup.js';
 import {
   REVERSE_RELATION_TYPE,
   type ReverseRelationPropertyData,
 } from './data.js';
+import { findDatabase, isSameDatabase, refOf } from './database-ref.js';
 import {
   ensureReverseProperty,
   findReverseProperty,
@@ -37,10 +38,10 @@ export const addReverseColumn = (
   // Plain props rather than signals: this runs inside the transaction that
   // may have just added the relation, before any signal has caught up.
   const taken = target.props.columns.some(c => c.name === name);
-  const relationName = getDatabase(
-    target.store,
-    data.sourceDatabaseId
-  )?.props.columns.find(c => c.id === data.sourcePropertyId)?.name;
+  const relationName = findDatabase(target.store, {
+    docId: data.sourceDocId ?? target.store.id,
+    databaseId: data.sourceDatabaseId,
+  })?.props.columns.find(c => c.id === data.sourcePropertyId)?.name;
   const unique = taken && relationName ? `${name} (${relationName})` : name;
   addProperty(
     target,
@@ -142,16 +143,21 @@ export const propertyDependants = (
   propertyId: string
 ): PropertyDependant[] => {
   const dependants: PropertyDependant[] = [];
+  const ref = refOf(db);
 
   for (const other of getDatabases(db.store)) {
     for (const column of other.props.columns$.value) {
       if (!THROUGH_RELATION_TYPES.has(column.type)) continue;
       const data = throughRelationSchema.safeParse(column.data).data;
       if (!data) continue;
-      const walks = other === db && data.relationPropertyId === propertyId;
+      const walks =
+        data.relationPropertyId === propertyId &&
+        isSameDatabase(refOf(other), ref);
+      const linked = linkedDatabaseOf(other, data.relationPropertyId);
       const reads =
         data.targetPropertyId === propertyId &&
-        linkedDatabaseOf(other, data.relationPropertyId) === db;
+        !!linked &&
+        isSameDatabase(refOf(linked), ref);
       if (walks || reads) {
         dependants.push({
           kind: 'property',
