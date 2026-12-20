@@ -13,6 +13,7 @@ import { rollupColumnConfig } from './rollup/cell-renderer.js';
 import { titleColumnConfig } from './title/cell-renderer.js';
 
 export * from './converts.js';
+export { setRowIcon } from './icon/row-icon.js';
 export type {
   RelationPropertyData,
   ReverseRelationPropertyData,
