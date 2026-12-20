@@ -57,7 +57,7 @@ const textsOf = (node: unknown): string[] => {
 };
 
 /** The first object in a rendered lit template that `match` accepts. */
-const findInTemplate = <T>(
+const findInTemplate = <T extends object>(
   node: unknown,
   match: (value: object) => value is T
 ): T | undefined => {
