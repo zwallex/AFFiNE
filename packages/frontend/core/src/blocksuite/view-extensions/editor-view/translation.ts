@@ -30,6 +30,7 @@ export function createTranslationService(): TranslationService {
   return {
     translate: (key, params) => {
       const lng = language.value;
+      // Params go to i18next as options, so `count` selects a plural form.
       const i18n = getOrCreateI18n();
       return i18n.exists(key, { lng })
         ? i18n.t(key, { ...params, lng })

@@ -13,7 +13,8 @@ export interface TranslationService {
    * The text for `key` in the current language with `params` filled in, or
    * `undefined` when the app has no text for it. An implementation reads the
    * language from a signal, so a render that watches signals and calls this
-   * renders again when the language changes.
+   * renders again when the language changes. A `count` param also picks the
+   * plural form where the app's translations have one.
    */
   translate(key: string, params?: TranslationParams): string | undefined;
 }

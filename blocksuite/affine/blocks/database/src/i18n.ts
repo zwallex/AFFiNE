@@ -56,10 +56,10 @@ export type DatabaseT = (
 ) => string;
 
 /**
- * The translator for one editor, read from its `std` (or any other scope
- * that provides the app's {@link TranslationProvider}). Where the app has no text for a key, as in
- * tests or a host without translations, it returns the key itself, as the
- * app's own translator does for unknown keys.
+ * The translator for one editor, read from its `std` or any other scope that
+ * provides the app's {@link TranslationProvider}. Where the app has no text
+ * for a key, as in tests or a host without translations, it returns the key
+ * itself, as the app's own translator does for unknown keys.
  */
 export const databaseT =
   (std: Pick<BlockStdScope, 'getOptional'> | undefined): DatabaseT =>
