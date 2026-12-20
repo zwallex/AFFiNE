@@ -1,4 +1,5 @@
 import { popupTargetFromElement } from '@blocksuite/affine-components/context-menu';
+import { IS_MAC } from '@blocksuite/global/env';
 import { SignalWatcher, WithDisposable } from '@blocksuite/global/lit';
 import { CenterPeekIcon, MoreHorizontalIcon } from '@blocksuite/icons/lit';
 import { ShadowlessElement } from '@blocksuite/std';
@@ -136,7 +137,7 @@ export class TableRowView extends SignalWatcher(
    * macOS, keeps the selection for the row menu.
    */
   private readonly pressEmptyCell = (e: MouseEvent) => {
-    if (e.button !== 0 || e.ctrlKey) {
+    if (e.button !== 0 || (IS_MAC && e.ctrlKey)) {
       return;
     }
     e.preventDefault();

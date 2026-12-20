@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest';
+import type * as GlobalEnv from '@blocksuite/global/env';
+import { beforeAll, describe, expect, test, vi } from 'vitest';
 
 import type { FilterGroup } from '../core/filter/types.js';
 import { numberFormats } from '../property-presets/number/utils/formats.js';
@@ -20,9 +21,20 @@ import {
 
 /** @vitest-environment happy-dom */
 
+const env = vi.hoisted(() => ({ isMac: false }));
+vi.mock('@blocksuite/global/env', async importOriginal => ({
+  ...(await importOriginal<typeof GlobalEnv>()),
+  get IS_MAC() {
+    return env.isMac;
+  },
+}));
+
+beforeAll(() => {
+  pcEffects();
+});
+
 describe('TableGroup', () => {
   test('toggle collapse on pc', () => {
-    pcEffects();
     const group = document.createElement(
       'affine-data-view-table-group'
     ) as TableGroup;
@@ -94,11 +106,21 @@ describe('TableRowView', () => {
     row.remove();
   });
 
-  test('a Ctrl+click on the empty cell keeps the selection for the row menu', async () => {
+  test('a Ctrl+click on the empty cell keeps the selection for the row menu on macOS', async () => {
+    env.isMac = true;
     const { row, cell, selectionController } = await renderRow();
 
     expect(press(cell, 0, true).defaultPrevented).toBe(false);
     expect(selectionController.selection).toBe('selected');
+    row.remove();
+    env.isMac = false;
+  });
+
+  test('a Ctrl+click on the empty cell clears the selection on other platforms', async () => {
+    const { row, cell, selectionController } = await renderRow();
+
+    expect(press(cell, 0, true).defaultPrevented).toBe(true);
+    expect(selectionController.selection).toBeUndefined();
     row.remove();
   });
 });
