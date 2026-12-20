@@ -71,7 +71,9 @@ abstract class RelationCellBase<
     return linked.rowIds
       .map(id => rowById(linked.target, id))
       .filter((model): model is BlockModel => model != null)
-      .map(model => toRelationRow(linked.target, model));
+      .map(model =>
+        toRelationRow(linked.target, model, this.view.manager.dataSource)
+      );
   });
 
   /** The database whose rows the picker lists: the other side of the link. */
@@ -81,7 +83,9 @@ abstract class RelationCellBase<
   protected readonly pickerRows$ = computed<RelationRow[]>(() => {
     const db = this.pickFrom$.value;
     if (!db) return [];
-    return db.children.map(model => toRelationRow(db, model));
+    return db.children.map(model =>
+      toRelationRow(db, model, this.view.manager.dataSource)
+    );
   });
 
   protected abstract toggleRow(rowId: string): void;

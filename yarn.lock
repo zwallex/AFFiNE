@@ -3305,6 +3305,7 @@ __metadata:
     "@blocksuite/std": "workspace:*"
     "@blocksuite/store": "workspace:*"
     "@blocksuite/sync": "workspace:*"
+    "@preact/signals-core": "npm:^1.8.0"
     "@vanilla-extract/vite-plugin": "npm:~5.1.5"
     msw: "npm:^2.13.2"
     vitest: "npm:^4.1.11"
