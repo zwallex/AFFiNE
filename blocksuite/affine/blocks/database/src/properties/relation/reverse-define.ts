@@ -4,6 +4,7 @@ import {
   linkIdsSchema,
   linkNamesSchema,
   reverseRelationDataSchema,
+  type ReverseRelationPropertyData,
 } from './data.js';
 import { databaseInDoc, rowNames } from './links.js';
 
@@ -21,7 +22,10 @@ export const reverseRelationPropertyModelConfig =
     hide: true,
     propertyData: {
       schema: reverseRelationDataSchema,
-      default: () => ({ sourceDatabaseId: '', sourcePropertyId: '' }),
+      default: (): ReverseRelationPropertyData => ({
+        sourceDatabaseId: '',
+        sourcePropertyId: '',
+      }),
     },
     jsonValue: {
       schema: linkNamesSchema,

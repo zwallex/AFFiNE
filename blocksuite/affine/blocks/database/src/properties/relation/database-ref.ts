@@ -99,23 +99,17 @@ const docReady$ = (
   docId: string
 ): ReadonlySignal<boolean> => {
   const registration = registrationOf(workspace);
-  let ready = registration.ready.get(docId);
+  const ready = registration.ready.get(docId);
   if (ready) return ready;
-  // `onReady` may run before `retainDoc` returns, inside a computed that
-  // is resolving a database; only a later call has to notify.
-  let readyNow = false;
-  let state: ReturnType<typeof signal<boolean>> | undefined;
+  const state = signal(false);
+  registration.ready.set(docId, state);
   const release = untracked(() =>
     registration.loader.retainDoc(docId, () => {
-      if (state) state.value = true;
-      else readyNow = true;
+      state.value = true;
     })
   );
   registration.releases.push(release);
-  state = signal(readyNow);
-  ready = state;
-  registration.ready.set(docId, ready);
-  return ready;
+  return state;
 };
 
 /**
@@ -143,7 +137,11 @@ export const resolveDatabase = (
   return ready ? { status: 'missing' } : { status: 'loading' };
 };
 
-/** The database `ref` names, if it can be read now. */
+/**
+ * The database `ref` names, if it can be read now. For reads that have
+ * nothing to show until then: a database still loading reads as absent, like
+ * a missing one. Use `resolveDatabase` where the two must be told apart.
+ */
 export const findDatabase = (
   from: Store,
   ref: DatabaseRef | undefined

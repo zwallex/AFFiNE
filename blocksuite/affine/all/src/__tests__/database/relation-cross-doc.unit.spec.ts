@@ -166,7 +166,7 @@ describe('relations across docs', () => {
     });
   });
 
-  describe('reading (AC5, AC13)', () => {
+  describe('reading', () => {
     test('relation cells link to rows of the other doc', () => {
       expect(valueOf(projects, p1, relationId)).toEqual([t1, t3]);
       expect(resolveLinkedRows(projects, p1, relationId)).toEqual({
@@ -257,7 +257,7 @@ describe('relations across docs', () => {
     });
   });
 
-  describe('edits in the other doc (AC6)', () => {
+  describe('edits in the other doc', () => {
     test('show up in links, rollups and reverse cells without a reload', () => {
       const reverse = addReverse();
       const sum = addColumn(projects, rollupColumnConfig, 'Hours', {
@@ -283,7 +283,7 @@ describe('relations across docs', () => {
     });
   });
 
-  describe('compatibility (AC12)', () => {
+  describe('compatibility', () => {
     test('same-doc relations load nothing and keep their stored shape', () => {
       const loader: DocLoader = { retainDoc: vi.fn(() => () => {}) };
       const dispose = registerDocLoader(workspace, loader);
@@ -323,7 +323,7 @@ describe('relations across docs', () => {
  * Doc C is loaded only when a relation reads it: until its loader reports
  * it ready, its database cannot be told apart from one still to arrive.
  */
-describe('loading another doc (AC4)', () => {
+describe('loading another doc', () => {
   let workspace: TestWorkspace;
   let projects: DatabaseBlockModel;
   let relationId: string;

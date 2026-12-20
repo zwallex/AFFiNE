@@ -112,13 +112,13 @@ export const ensureReverseProperty = (
   );
   if (already) return;
   const name = source.props.title$.value.toString() || 'Related';
-  // Same-doc pairings keep the shape they had before docs could differ.
-  const sourceDocId = source.store.id;
-  addProperty(target, name, {
+  const data: ReverseRelationPropertyData = {
     sourceDatabaseId: source.id,
     sourcePropertyId,
-    ...(sourceDocId !== target.store.id && { sourceDocId }),
-  });
+  };
+  // Same-doc pairings keep the shape they had before docs could differ.
+  if (source.store.id !== target.store.id) data.sourceDocId = source.store.id;
+  addProperty(target, name, data);
 };
 
 /**
