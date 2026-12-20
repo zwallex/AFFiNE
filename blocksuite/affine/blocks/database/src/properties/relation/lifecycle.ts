@@ -7,10 +7,17 @@ import zod from 'zod';
 import { addProperty } from '../../utils/block-utils.js';
 import { getDatabases } from '../../utils/database-lookup.js';
 import {
+  relationTargetRef,
   REVERSE_RELATION_TYPE,
   type ReverseRelationPropertyData,
+  reverseRelationSourceRef,
 } from './data.js';
-import { findDatabase, isSameDatabase, refOf } from './database-ref.js';
+import {
+  findDatabase,
+  isSameDatabase,
+  refOf,
+  writePartner,
+} from './database-ref.js';
 import {
   ensureReverseProperty,
   findReverseProperty,
@@ -22,7 +29,8 @@ import { reverseRelationPropertyModelConfig } from './reverse-define.js';
 /**
  * Keeps a relation and its reverse paired through the generic property
  * operations of the data source (delete, retype, duplicate). Each helper
- * only writes; the caller owns the transaction and the undo step.
+ * only writes; the caller owns the transaction and the undo step of its own
+ * doc. A reverse in another doc is written as that doc's own transaction.
  */
 
 /**
@@ -63,13 +71,18 @@ export const isReverseRelationProperty = (
 /**
  * Removes the reverse of `propertyId` before the relation itself goes away
  * or stops being a relation, so the target never keeps an orphan column.
+ * A target that is still loading or read-only keeps its reverse; that one
+ * shows nothing once the pairing is gone and can be deleted by hand.
  */
 export const detachReverse = (
   db: DatabaseBlockModel,
   propertyId: string
 ): void => {
   const reverse = findReverseProperty(db, propertyId);
-  if (reverse) removeReverseProperty(db, propertyId, reverse.db);
+  if (!reverse) return;
+  writePartner(db.store.id, reverse.db, () =>
+    removeReverseProperty(db, propertyId, reverse.db)
+  );
 };
 
 /**
@@ -82,7 +95,10 @@ export const pairDuplicate = (
   copyId: string
 ): void => {
   const reverse = findReverseProperty(db, originalId);
-  if (reverse) ensureReverseProperty(db, copyId, reverse.db, addReverseColumn);
+  if (!reverse) return;
+  writePartner(db.store.id, reverse.db, () =>
+    ensureReverseProperty(db, copyId, reverse.db, addReverseColumn)
+  );
 };
 
 /** Something that refers to a property and stops working without it. */
@@ -133,10 +149,32 @@ const filterRefers = (filter: FilterRefs, propertyId: string): boolean =>
     : filter.conditions.some(c => filterRefers(c, propertyId));
 
 /**
- * Everything in the doc that refers to `propertyId` of `db`: rollups and
- * filtered relations that walk it or read it through a relation, and filters,
- * sorts and groupings of the database's views. One pass over the doc's
- * columns and views, meant for a confirmation before the property is removed.
+ * The databases that can refer to properties of `db`: those of its own doc
+ * and of each doc its relations and reverse relations pair it with, as far
+ * as they are loaded. A pairing's doc is loaded anyway for its cells; other
+ * docs pointing at `db` are not loaded just for this, so their rollups are
+ * not listed.
+ */
+const databasesAround = (db: DatabaseBlockModel): DatabaseBlockModel[] => {
+  const docId = db.store.id;
+  const stores = new Map([[docId, db.store]]);
+  for (const column of db.props.columns$.value) {
+    const ref =
+      relationTargetRef(column, docId) ??
+      reverseRelationSourceRef(column, docId)?.database;
+    if (!ref || stores.has(ref.docId)) continue;
+    const partner = findDatabase(db.store, ref);
+    if (partner) stores.set(ref.docId, partner.store);
+  }
+  return [...stores.values()].flatMap(store => getDatabases(store));
+};
+
+/**
+ * Everything that refers to `propertyId` of `db`: rollups and filtered
+ * relations that walk it or read it through a relation, and filters, sorts
+ * and groupings of the database's views. One pass over the columns of `db`'s
+ * doc and of the docs paired with it, meant for a confirmation before the
+ * property is removed.
  */
 export const propertyDependants = (
   db: DatabaseBlockModel,
@@ -145,7 +183,7 @@ export const propertyDependants = (
   const dependants: PropertyDependant[] = [];
   const ref = refOf(db);
 
-  for (const other of getDatabases(db.store)) {
+  for (const other of databasesAround(db)) {
     for (const column of other.props.columns$.value) {
       if (!THROUGH_RELATION_TYPES.has(column.type)) continue;
       const data = throughRelationSchema.safeParse(column.data).data;

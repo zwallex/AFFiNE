@@ -1567,6 +1567,7 @@
   "com.affine.database.relation.linked-database.not-set": "Nicht festgelegt",
   "com.affine.database.relation.linked-database.none": "Keine andere Datenbank auf dieser Seite",
   "com.affine.database.relation.show-on": "Auf {{database}} anzeigen",
+  "com.affine.database.relation.read-only": "Kein Schreibzugriff",
   "com.affine.database.relation.untitled": "Ohne Titel",
   "com.affine.database.relation.picker.no-target": "Lege die verknüpfte Datenbank im Eigenschaftsmenü fest",
   "com.affine.database.relation.picker.no-rows": "Diese Datenbank hat noch keine Zeilen",

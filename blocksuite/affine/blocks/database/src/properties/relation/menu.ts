@@ -6,6 +6,7 @@ import { NotificationProvider } from '@blocksuite/affine-shared/services';
 import type { Property } from '@blocksuite/data-view';
 import { html, type TemplateResult } from 'lit';
 
+import { canWriteDatabase } from './database-ref.js';
 import {
   countRelationLinks,
   relationCandidates,
@@ -15,10 +16,11 @@ import {
 import { type PropertyDependant, reverseDependants } from './lifecycle.js';
 import {
   choiceSubMenu,
+  postfixText,
   type RelationMenuContext,
   relationMenuContext,
 } from './menu-utils.js';
-import { findReverseProperty } from './resolve.js';
+import { findReverseProperty, linkedDatabaseOf } from './resolve.js';
 
 const VIEW_DEPENDANT_KEYS = {
   filter: 'com.affine.database.relation.dependant.filter',
@@ -146,15 +148,31 @@ export const relationMenuItems = (property: Property): MenuConfig[] => {
       onSelect: id => {
         confirmRetarget(ctx, property.id)
           .then(ok => {
-            if (ok) retargetRelation(db, property.id, id);
+            if (ok) {
+              retargetRelation(db, property.id, {
+                docId: db.store.id,
+                databaseId: id,
+              });
+            }
           })
           .catch(console.error);
       },
     }),
   ];
 
-  if (target) {
-    const database = target.title || untitled;
+  // Read from the relation, not the candidates: those are on this page only.
+  const targetDb = linkedDatabaseOf(db, property.id);
+  const database = targetDb?.props.title$.value.toString() || untitled;
+  if (targetDb && !canWriteDatabase(targetDb)) {
+    // The reverse would live in a doc this user cannot change.
+    items.push(
+      menu.action({
+        name: t('com.affine.database.relation.show-on', { database }),
+        postfix: postfixText(t('com.affine.database.relation.read-only')),
+        select: () => false,
+      })
+    );
+  } else if (targetDb) {
     // Wrapped to reach the open menu: it closes before asking, so a cancelled
     // switch never stays drawn in the state the user just refused.
     items.push(current =>

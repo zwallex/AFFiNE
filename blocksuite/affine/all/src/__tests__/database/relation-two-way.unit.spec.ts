@@ -5,6 +5,7 @@ import {
   databaseBlockProperties,
   databaseT,
   findReverseProperty,
+  refOf,
   relationCandidates,
   resolveLinkedRows,
   retargetRelation,
@@ -115,7 +116,7 @@ describe('relation column config and two-way edits', () => {
       'end',
       relationColumnConfig.create('Tasks')
     );
-    retargetRelation(projects, relationId, tasks.id);
+    retargetRelation(projects, relationId, refOf(tasks));
   });
 
   describe('linked database candidates', () => {
@@ -138,7 +139,7 @@ describe('relation column config and two-way edits', () => {
     test('clears every cell, moves the reverse, and is one undo step', () => {
       updateCell(projects, p1, { columnId: relationId, value: [t1, t2] });
       const other = addDatabase('Other');
-      retargetRelation(projects, relationId, other.id);
+      retargetRelation(projects, relationId, refOf(other));
       expect(stored(projects, p1, relationId)).toEqual([]);
       expect(
         tasks.props.columns.filter(c => c.type === 'relation-reverse')
@@ -153,7 +154,7 @@ describe('relation column config and two-way edits', () => {
     test('keeps two-way off when it was switched off', () => {
       setRelationTwoWay(projects, relationId, false);
       const other = addDatabase('Other');
-      retargetRelation(projects, relationId, other.id);
+      retargetRelation(projects, relationId, refOf(other));
       expect(reverseOf()).toBeUndefined();
     });
   });

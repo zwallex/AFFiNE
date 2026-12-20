@@ -31,6 +31,7 @@ import type {
   RelationPropertyData,
   ReverseRelationPropertyData,
 } from './data.js';
+import { canWriteDatabase } from './database-ref.js';
 import { relationPropertyModelConfig } from './define.js';
 import { toggleReverseLink } from './edit.js';
 import { rowById } from './links.js';
@@ -90,9 +91,14 @@ abstract class RelationCellBase<
 
   protected abstract toggleRow(rowId: string): void;
 
+  /** Whether a toggle in the picker can be written. */
+  protected get editable(): boolean {
+    return !this.readonly;
+  }
+
   private readonly onToggle = (rowId: string) => (e: Event) => {
     e.stopPropagation();
-    if (this.readonly) return;
+    if (!this.editable) return;
     this.toggleRow(rowId);
   };
 
@@ -156,7 +162,7 @@ abstract class RelationCellBase<
   }
 
   override render() {
-    return this.isEditing$.value && !this.readonly
+    return this.isEditing$.value && this.editable
       ? this.renderPicker()
       : this.renderChips();
   }
@@ -180,6 +186,12 @@ export class RelationCell extends RelationCellBase<RelationPropertyData> {
  * so a toggle here rewrites the matching source cell instead.
  */
 export class ReverseRelationCell extends RelationCellBase<ReverseRelationPropertyData> {
+  /** Toggles write the source cells, so their doc must be writable too. */
+  protected override get editable(): boolean {
+    const source = this.linked$.value?.target;
+    return super.editable && !!source && canWriteDatabase(source);
+  }
+
   protected toggleRow(sourceRowId: string) {
     const own = this.ownDatabase;
     if (!own) return;

@@ -4,6 +4,7 @@ import {
   databaseBlockProperties,
   findReverseProperty,
   propertyDependants,
+  refOf,
   retargetRelation,
   reverseDependants,
   setRelationTwoWay,
@@ -114,7 +115,7 @@ describe('two-way relation lifecycle', () => {
       'end',
       relationColumnConfig.create('Tasks')
     );
-    retargetRelation(projects, relationId, tasks.id);
+    retargetRelation(projects, relationId, refOf(tasks));
     updateCell(projects, p1, { columnId: relationId, value: [t1] });
     store.captureSync();
   });
@@ -225,7 +226,7 @@ describe('two-way relation lifecycle', () => {
       setRelationTwoWay(projects, relationId, false);
       store.deleteBlock(tasks);
       const other = addDatabase('Other');
-      retargetRelation(projects, relationId, other.id);
+      retargetRelation(projects, relationId, refOf(other));
       expect(findReverseProperty(projects, relationId)).toBeUndefined();
       expect(reversesOn(other)).toHaveLength(0);
     });
@@ -236,7 +237,7 @@ describe('two-way relation lifecycle', () => {
         'end',
         relationColumnConfig.create('More')
       );
-      retargetRelation(projects, id, tasks.id);
+      retargetRelation(projects, id, refOf(tasks));
       expect(findReverseProperty(projects, id)?.db).toBe(tasks);
     });
   });
