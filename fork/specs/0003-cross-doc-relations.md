@@ -89,12 +89,17 @@ BlockSuite cannot search the indexer or drive doc loading on its own, so the rel
 // blocksuite/affine/shared/src/services/database-relation-docs-service.ts (new)
 export interface DatabaseRelationDocsService {
   /** Databases of other docs matching `query` (empty: recent ones). */
-  searchDatabases(query: string, signal: AbortSignal): Promise<{
-    docId: string;
-    databaseId: string;
-    databaseName: string;
-    docTitle: string;
-  }[]>;
+  searchDatabases(
+    query: string,
+    signal: AbortSignal
+  ): Promise<
+    {
+      docId: string;
+      databaseId: string;
+      databaseName: string;
+      docTitle: string;
+    }[]
+  >;
   /** Starts loading a doc; resolves once its blocks can be read. */
   loadDoc(docId: string): Promise<void>;
   /** Whether this user may write to the doc (AC10). */
@@ -170,15 +175,15 @@ Upstream files touched:
 
 ## Tests
 
-| AC                    | Test type                                                                | File                                |
-| --------------------- | ------------------------------------------------------------------------ | ----------------------------------- |
-| AC3, AC8, AC11, AC12  | Unit, two docs in one `TestWorkspace`                                    | `relation-cross-doc.unit.spec.ts`   |
-| AC4, AC5, AC6         | Unit, target doc loaded late through the fallback service                | same file                           |
-| AC7, AC10             | Unit, doc removed / store read-only                                      | same file                           |
-| AC9                   | Unit, property test of 0002 AC8 with A and B in different docs           | same file                           |
-| AC1, AC2              | Unit for the indexer query mapping; manual for the menu                  | `database-relation-docs.spec.ts`    |
-| AC13, AC14            | Unit, as in 0002                                                         | `relation.unit.spec.ts`             |
-| AC1, AC4, AC8 end-to-end | Manual plus Playwright screenshots, two docs in one workspace         | `yarn dev -p @affine/web`           |
+| AC                       | Test type                                                      | File                              |
+| ------------------------ | -------------------------------------------------------------- | --------------------------------- |
+| AC3, AC8, AC11, AC12     | Unit, two docs in one `TestWorkspace`                          | `relation-cross-doc.unit.spec.ts` |
+| AC4, AC5, AC6            | Unit, target doc loaded late through the fallback service      | same file                         |
+| AC7, AC10                | Unit, doc removed / store read-only                            | same file                         |
+| AC9                      | Unit, property test of 0002 AC8 with A and B in different docs | same file                         |
+| AC1, AC2                 | Unit for the indexer query mapping; manual for the menu        | `database-relation-docs.spec.ts`  |
+| AC13, AC14               | Unit, as in 0002                                               | `relation.unit.spec.ts`           |
+| AC1, AC4, AC8 end-to-end | Manual plus Playwright screenshots, two docs in one workspace  | `yarn dev -p @affine/web`         |
 
 ## Open questions
 
@@ -186,9 +191,9 @@ Upstream files touched:
 
 ## Decisions
 
-| Date       | Decision | Rationale |
-| ---------- | -------- | --------- |
-| 2026-12-19 | Spec approved by Alex | |
+| Date       | Decision                                                                                               | Rationale                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| 2026-12-19 | Spec approved by Alex                                                                                  |                                                        |
 | 2026-12-19 | Undo: writes into the other doc are undoable only in that doc; reverse cells stay editable across docs | Alex; keeps full two-way editing, documented behaviour |
-| 2026-12-19 | Two-way is on by default for cross-doc targets too | Alex; same behaviour as same-doc relations |
-| 2026-12-19 | Candidate list without a query: databases on this page first, then 20 from recently updated docs | Alex; useful without typing, search covers the rest |
+| 2026-12-19 | Two-way is on by default for cross-doc targets too                                                     | Alex; same behaviour as same-doc relations             |
+| 2026-12-19 | Candidate list without a query: databases on this page first, then 20 from recently updated docs       | Alex; useful without typing, search covers the rest    |
