@@ -1,10 +1,12 @@
-import { describe, expect, test } from 'vitest';
+import { LiveData } from '@toeverything/infra';
+import { describe, expect, test, vi } from 'vitest';
 
 import {
-  type IndexedDocInfo,
+  createLinkedDatabaseService,
+  type IndexedDocs,
   LINKED_DATABASE_LIMIT,
   searchLinkedDatabases,
-} from './linked-database-search';
+} from './linked-database-service';
 
 type Fields = Record<string, string | string[]>;
 type Query =
@@ -44,6 +46,8 @@ const fakeIndex = (tables: { block: Fields[]; doc: Fields[] }) => {
         .filter(fields => matches(fields, query))
         .slice(0, options.pagination.limit)
         .map(fields => ({ id: String(fields.docId), fields }));
+      // Like the index: results come in no particular doc order.
+      nodes.reverse();
       return { nodes, pagination: { count: nodes.length } };
     },
   };
@@ -62,7 +66,10 @@ const database = (
   additional: JSON.stringify({ databaseName: name }),
 });
 
-const docs: Record<string, IndexedDocInfo> = {
+const docInfo: Record<
+  string,
+  { title: string; trash: boolean; updatedDate: number }
+> = {
   sprint: { title: 'Sprint board', trash: false, updatedDate: 3 },
   crm: { title: 'Customers', trash: false, updatedDate: 5 },
   old: { title: 'Old tasks', trash: true, updatedDate: 9 },
@@ -82,14 +89,23 @@ const tables = {
       content: 'Tasks for next week',
     },
   ],
-  doc: Object.entries(docs).map(([docId, { title }]) => ({ docId, title })),
+  doc: Object.entries(docInfo).map(([docId, { title }]) => ({ docId, title })),
+};
+
+const docs: IndexedDocs = {
+  info: docId => docInfo[docId],
+  recentDocIds: () =>
+    Object.entries(docInfo)
+      .filter(([, info]) => !info.trash)
+      .sort(([, a], [, b]) => b.updatedDate - a.updatedDate)
+      .map(([docId]) => docId),
 };
 
 const search = (
   query: string,
   index = fakeIndex(tables),
   signal = new AbortController().signal
-) => searchLinkedDatabases(index as never, docId => docs[docId], query, signal);
+) => searchLinkedDatabases(index as never, docs, query, signal);
 
 describe('searchLinkedDatabases', () => {
   test('finds databases by name, with the title of their doc', async () => {
@@ -104,20 +120,24 @@ describe('searchLinkedDatabases', () => {
   });
 
   test('finds every database of a doc whose title matches', async () => {
-    expect(await search('customers')).toEqual([
-      {
-        docId: 'crm',
-        databaseId: 'companies',
-        databaseName: 'Companies',
-        docTitle: 'Customers',
-      },
-      {
-        docId: 'crm',
-        databaseId: 'contacts',
-        databaseName: 'Contacts',
-        docTitle: 'Customers',
-      },
-    ]);
+    const hits = await search('customers');
+    expect(hits).toHaveLength(2);
+    expect(hits).toEqual(
+      expect.arrayContaining([
+        {
+          docId: 'crm',
+          databaseId: 'companies',
+          databaseName: 'Companies',
+          docTitle: 'Customers',
+        },
+        {
+          docId: 'crm',
+          databaseId: 'contacts',
+          databaseName: 'Contacts',
+          docTitle: 'Customers',
+        },
+      ])
+    );
   });
 
   test('lists a database matching by name and doc title once', async () => {
@@ -127,9 +147,11 @@ describe('searchLinkedDatabases', () => {
   });
 
   test('lists databases of the most recently updated docs without a query', async () => {
-    expect(
-      (await search('  ')).map(hit => `${hit.docId}:${hit.databaseId}`)
-    ).toEqual(['crm:companies', 'crm:contacts', 'sprint:tasks']);
+    expect((await search('  ')).map(hit => hit.docId)).toEqual([
+      'crm',
+      'crm',
+      'sprint',
+    ]);
   });
 
   test('leaves out docs in the trash and docs the workspace does not list', async () => {
@@ -180,5 +202,101 @@ describe('searchLinkedDatabases', () => {
     await expect(
       search('task', fakeIndex(tables), controller.signal)
     ).rejects.toThrow();
+  });
+});
+
+describe('createLinkedDatabaseService', () => {
+  const setup = () => {
+    const permission = new LiveData<boolean | undefined>(undefined);
+    const trash = new LiveData(false);
+    let sync = { resolve: () => {}, reject: (_: Error) => {} };
+    const synced = new Promise<void>((resolve, reject) => {
+      sync = { resolve, reject };
+    });
+    const release = vi.fn();
+    const disposePriority = vi.fn();
+    const open = vi.fn((_docId: string) => ({
+      doc: {
+        addPriorityLoad: () => disposePriority,
+        waitForSyncReady: () => synced,
+      },
+      release,
+    }));
+    const revalidateCan = vi.fn();
+    const service = createLinkedDatabaseService({
+      docsService: {
+        open,
+        list: { doc$: () => new LiveData({ trash$: trash }) },
+      },
+      docsSearch: {},
+      guard: { can$: () => permission, revalidateCan },
+    } as never);
+    return {
+      service,
+      permission,
+      trash,
+      sync,
+      open,
+      release,
+      disposePriority,
+      revalidateCan,
+    };
+  };
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  test('a doc is ready once synced and its edit permission is known', async () => {
+    const { service, permission, sync, revalidateCan } = setup();
+    const onReady = vi.fn();
+    service.retainDoc('doc-b', onReady);
+    expect(revalidateCan).toHaveBeenCalledWith('Doc_Update', 'doc-b');
+
+    sync.resolve();
+    await flush();
+    expect(onReady).not.toHaveBeenCalled();
+    expect(service.canEdit$('doc-b').value).toBe(false);
+
+    permission.next(true);
+    await flush();
+    expect(onReady).toHaveBeenCalledTimes(1);
+    expect(service.canEdit$('doc-b').value).toBe(true);
+  });
+
+  test('a doc released before it is ready is never reported ready', async () => {
+    const { service, permission, sync, release, disposePriority } = setup();
+    const onReady = vi.fn();
+    const dispose = service.retainDoc('doc-b', onReady);
+    dispose();
+    dispose();
+    sync.resolve();
+    permission.next(true);
+    await flush();
+    expect(onReady).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(disposePriority).toHaveBeenCalledTimes(1);
+  });
+
+  test('a doc that cannot be opened or synced is reported ready', async () => {
+    const { service, open, sync } = setup();
+    open.mockImplementationOnce(() => {
+      throw new Error('Doc record not found');
+    });
+    const missing = vi.fn();
+    service.retainDoc('gone', missing);
+    expect(missing).toHaveBeenCalledTimes(1);
+
+    const failing = vi.fn();
+    service.retainDoc('doc-b', failing);
+    sync.reject(new Error('offline'));
+    await flush();
+    expect(failing).toHaveBeenCalledTimes(1);
+  });
+
+  test('the trash state follows the doc record', () => {
+    const { service, trash } = setup();
+    const trashed = service.isTrashed$('doc-b');
+    expect(trashed.value).toBe(false);
+    trash.next(true);
+    expect(trashed.value).toBe(true);
+    expect(service.isTrashed$('doc-b')).toBe(trashed);
   });
 });

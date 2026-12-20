@@ -39,6 +39,7 @@ export interface LinkedDatabaseService {
   readonly indexing$: ReadonlySignal<boolean>;
 }
 
+/** Looks up the app's `LinkedDatabaseService`, if the app provides one. */
 export const LinkedDatabaseProvider = createIdentifier<LinkedDatabaseService>(
   'AffineLinkedDatabaseService'
 );

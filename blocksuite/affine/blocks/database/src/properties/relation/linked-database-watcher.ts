@@ -2,11 +2,12 @@ import { LinkedDatabaseProvider } from '@blocksuite/affine-shared/services';
 import { LifeCycleWatcher } from '@blocksuite/std';
 
 import { registerLinkedDatabaseService } from './database-ref.js';
+import { isRelationFeatureEnabled } from './feature.js';
 
 /**
  * Lets relations reach other docs through the app's linked database service
- * while this editor is mounted. Without one they use the BlockSuite
- * fallback.
+ * while this editor is mounted and relations are enabled. Otherwise they
+ * use the BlockSuite fallback.
  */
 export class LinkedDatabaseWatcher extends LifeCycleWatcher {
   static override readonly key = 'affine-linked-database-watcher';
@@ -16,7 +17,7 @@ export class LinkedDatabaseWatcher extends LifeCycleWatcher {
   override mounted() {
     super.mounted();
     const service = this.std.getOptional(LinkedDatabaseProvider);
-    if (!service) return;
+    if (!service || !isRelationFeatureEnabled(this.std.store)) return;
     this._unregister = registerLinkedDatabaseService(
       this.std.workspace,
       service

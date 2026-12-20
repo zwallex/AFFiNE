@@ -921,27 +921,65 @@ describe('the linked database service', () => {
       disposeCurrent();
     });
 
-    test('an editor registers the app service while it is mounted', () => {
-      const service = retaining();
-      const std = {
+    /** An editor of doc A in an app that provides `service`. */
+    const editorWith = (service: LinkedDatabaseService | null) =>
+      new LinkedDatabaseWatcher({
         workspace,
+        store: projects.store,
         getOptional: (key: unknown) =>
           key === LinkedDatabaseProvider ? service : null,
-      };
-      const watcher = new LinkedDatabaseWatcher(std as never);
-      watcher.mounted();
+      } as never);
+    const enableRelations = () =>
+      projects.store
+        .get(FeatureFlagService)
+        .setFlag('enable_database_relation', true);
+
+    test('an editor registers the app service while it is mounted', () => {
+      enableRelations();
+      const service = retaining();
+      const editor = editorWith(service);
+      editor.mounted();
       expect(linkedDatabaseService(workspace)).toBe(service);
-      watcher.unmounted();
+      editor.unmounted();
       expect(linkedDatabaseService(workspace)).not.toBe(service);
     });
 
-    test('an editor without the app service keeps the fallback', () => {
-      const std = { workspace, getOptional: () => null };
+    test('an editor keeps the fallback without the app service or the flag', () => {
       const fallback = linkedDatabaseService(workspace);
-      const watcher = new LinkedDatabaseWatcher(std as never);
-      watcher.mounted();
+      const withoutFlag = editorWith(retaining());
+      withoutFlag.mounted();
       expect(linkedDatabaseService(workspace)).toBe(fallback);
-      watcher.unmounted();
+      withoutFlag.unmounted();
+
+      enableRelations();
+      const withoutService = editorWith(null);
+      withoutService.mounted();
+      expect(linkedDatabaseService(workspace)).toBe(fallback);
+      withoutService.unmounted();
+    });
+
+    test('docs read after a release are retained again by the next service', () => {
+      const retainDoc = vi.fn((docId: string, onReady: () => void) => {
+        onReady();
+        return () => released.push(docId);
+      });
+      const links = computed(linked);
+      const first = registerLinkedDatabaseService(
+        workspace,
+        testService(retainDoc)
+      );
+      expect(links.value).toEqual([t1]);
+      expect(retainDoc).toHaveBeenCalledTimes(1);
+      first();
+      expect(released).toEqual(['doc-b']);
+
+      const second = registerLinkedDatabaseService(
+        workspace,
+        testService(retainDoc)
+      );
+      expect(links.value).toEqual([t1]);
+      expect(retainDoc).toHaveBeenCalledTimes(2);
+      second();
     });
   });
 

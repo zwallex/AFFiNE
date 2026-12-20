@@ -5,8 +5,10 @@ import type {
 } from '@blocksuite/affine-shared/services';
 import type { Store, Workspace } from '@blocksuite/store';
 import {
+  batch,
   computed,
   type ReadonlySignal,
+  type Signal,
   signal,
   untracked,
 } from '@preact/signals-core';
@@ -40,14 +42,14 @@ export const isSameDatabase = (
 ): boolean =>
   !!a && !!b && a.docId === b.docId && a.databaseId === b.databaseId;
 
-const RECENT_LIMIT = 20;
+/** Most results of a fallback search, as in the app. */
+const RESULT_LIMIT = 20;
 
 const workspaceChanges = new WeakMap<Workspace, ReadonlySignal<number>>();
 
 /**
  * Makes the running computed re-run whenever docs are added to or removed
- * from `workspace` or their meta (title, trash) changes, e.g. when sync
- * delivers a doc a relation points at.
+ * from `workspace` or their meta (title, trash, update time) changes.
  */
 const trackWorkspaceChanges = (workspace: Workspace): number => {
   let changes = workspaceChanges.get(workspace);
@@ -60,7 +62,36 @@ const trackWorkspaceChanges = (workspace: Workspace): number => {
   return changes.value;
 };
 
-const always = signal(true);
+const docPresence = new WeakMap<
+  Workspace,
+  Map<string, ReadonlySignal<boolean>>
+>();
+
+/**
+ * Whether `workspace` has the doc `docId`. Changes only when the doc is added
+ * or removed, e.g. when sync delivers it, not on every meta change.
+ */
+const docExists$ = (
+  workspace: Workspace,
+  docId: string
+): ReadonlySignal<boolean> => {
+  let docs = docPresence.get(workspace);
+  if (!docs) {
+    docs = new Map();
+    docPresence.set(workspace, docs);
+  }
+  let exists = docs.get(docId);
+  if (!exists) {
+    exists = computed(() => {
+      trackWorkspaceChanges(workspace);
+      return !!workspace.getDoc(docId);
+    });
+    docs.set(docId, exists);
+  }
+  return exists;
+};
+
+const always = computed(() => true);
 
 /**
  * Without the app (unit tests, playground): docs are loaded in place and
@@ -91,12 +122,14 @@ const fallbackService = (workspace: Workspace): LinkedDatabaseService => {
           docTitle,
         }));
       });
-      if (!text) return candidates.slice(0, RECENT_LIMIT);
-      return candidates.filter(
-        ({ databaseName, docTitle }) =>
-          databaseName.toLowerCase().includes(text) ||
-          docTitle.toLowerCase().includes(text)
-      );
+      return candidates
+        .filter(
+          ({ databaseName, docTitle }) =>
+            !text ||
+            databaseName.toLowerCase().includes(text) ||
+            docTitle.toLowerCase().includes(text)
+        )
+        .slice(0, RESULT_LIMIT);
     },
     retainDoc: (docId, onReady) => {
       workspace.getDoc(docId)?.load();
@@ -120,11 +153,26 @@ type Registration = {
   service: LinkedDatabaseService;
   /** Editors that registered `service`; it is released with the last. */
   users: number;
-  ready: Map<string, ReadonlySignal<boolean>>;
+  ready: Map<string, Signal<boolean>>;
   releases: (() => void)[];
 };
 
 const registrations = new WeakMap<Workspace, Registration>();
+
+/**
+ * Releases the docs `registration` retained. Their ready signals turn false,
+ * so computeds that read them re-run and retain the docs again through the
+ * service registered then.
+ */
+const releaseDocs = (registration: Registration) => {
+  registration.releases.forEach(release => release());
+  registration.releases = [];
+  batch(() => {
+    registration.ready.forEach(ready => {
+      ready.value = false;
+    });
+  });
+};
 
 const registrationOf = (workspace: Workspace): Registration => {
   let registration = registrations.get(workspace);
@@ -161,9 +209,10 @@ export const registerLinkedDatabaseService = (
 ): (() => void) => {
   let registration = registrations.get(workspace);
   if (registration?.service !== service) {
-    registration?.releases.forEach(release => release());
+    const replaced = registration;
     registration = { service, users: 0, ready: new Map(), releases: [] };
     registrations.set(workspace, registration);
+    if (replaced) releaseDocs(replaced);
   }
   const current = registration;
   current.users++;
@@ -173,8 +222,8 @@ export const registerLinkedDatabaseService = (
     disposed = true;
     current.users--;
     if (current.users > 0 || registrations.get(workspace) !== current) return;
-    current.releases.forEach(release => release());
     registrations.delete(workspace);
+    releaseDocs(current);
   };
 };
 
@@ -252,13 +301,10 @@ export const resolveDatabase = (
     return db ? { status: 'ready', db } : { status: 'missing' };
   }
   const workspace = from.workspace;
-  const doc = workspace.getDoc(ref.docId);
-  if (!doc) {
-    // Re-run once the doc shows up, e.g. through sync.
-    trackWorkspaceChanges(workspace);
-    return { status: 'missing' };
-  }
-  if (linkedDatabaseService(workspace).isTrashed$(ref.docId).value) {
+  const doc = docExists$(workspace, ref.docId).value
+    ? workspace.getDoc(ref.docId)
+    : null;
+  if (!doc || linkedDatabaseService(workspace).isTrashed$(ref.docId).value) {
     return { status: 'missing' };
   }
   const ready = docReady$(workspace, ref.docId).value;
