@@ -31,6 +31,34 @@ export const isSameDatabase = (
 ): boolean =>
   !!a && !!b && a.docId === b.docId && a.databaseId === b.databaseId;
 
+/** Whether this client may change the doc `db` lives in. */
+export const canWriteDatabase = (db: DatabaseBlockModel): boolean =>
+  !db.store.readonly;
+
+/**
+ * Runs `write`, which changes only `partner`, as part of an edit made in doc
+ * `fromDocId`. In that same doc it joins the caller's transaction and undo
+ * step. Each doc has its own history, so in another doc it is a transaction
+ * and undo step of that doc. Writes nothing and returns false when the
+ * partner's doc is read-only.
+ */
+export const writePartner = (
+  fromDocId: string,
+  partner: DatabaseBlockModel,
+  write: () => void
+): boolean => {
+  if (!canWriteDatabase(partner)) return false;
+  const store = partner.store;
+  if (store.id === fromDocId) {
+    write();
+    return true;
+  }
+  store.captureSync();
+  store.transact(write);
+  store.captureSync();
+  return true;
+};
+
 /** Loads the docs that relations point into. */
 export interface DocLoader {
   /**

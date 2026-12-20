@@ -13,6 +13,7 @@ export const DATABASE_I18N_KEYS = [
   'com.affine.database.relation.linked-database.not-set',
   'com.affine.database.relation.linked-database.none',
   'com.affine.database.relation.show-on',
+  'com.affine.database.relation.read-only',
   'com.affine.database.relation.untitled',
   'com.affine.database.relation.picker.no-target',
   'com.affine.database.relation.picker.no-rows',

@@ -6933,6 +6933,10 @@ export function useAFFiNEI18N(): {
         readonly database: string;
     }): string;
     /**
+      * `No edit access`
+      */
+    ["com.affine.database.relation.read-only"](): string;
+    /**
       * `Untitled`
       */
     ["com.affine.database.relation.untitled"](): string;

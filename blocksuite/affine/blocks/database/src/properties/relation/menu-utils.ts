@@ -36,7 +36,8 @@ export const relationPropertiesOf = (db: DatabaseBlockModel) =>
     .filter(c => c.type === RELATION_TYPE || c.type === REVERSE_RELATION_TYPE)
     .map(c => ({ id: c.id, name: c.name }));
 
-const postfixText = (text: string) =>
+/** A short text at the end of a menu item, such as its current value. */
+export const postfixText = (text: string) =>
   html`<div class="${relationMenuPostfixStyle}">${text}</div>`;
 
 /**

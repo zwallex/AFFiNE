@@ -1720,6 +1720,7 @@
   "com.affine.database.relation.linked-database.not-set": "Not set",
   "com.affine.database.relation.linked-database.none": "No other database on this page",
   "com.affine.database.relation.show-on": "Show on {{database}}",
+  "com.affine.database.relation.read-only": "No edit access",
   "com.affine.database.relation.untitled": "Untitled",
   "com.affine.database.relation.picker.no-target": "Set the linked database in the property menu",
   "com.affine.database.relation.picker.no-rows": "That database has no rows yet",

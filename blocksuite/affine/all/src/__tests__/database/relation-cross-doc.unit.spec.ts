@@ -11,6 +11,9 @@ import {
   resolveDatabase,
   resolveLinkedRows,
   retargetRelation,
+  reverseDependants,
+  setRelationTwoWay,
+  toggleReverseLink,
   updateCell,
 } from '@blocksuite/affine-block-database';
 import {
@@ -28,6 +31,15 @@ import {
 } from '@blocksuite/store/test';
 import { computed } from '@preact/signals-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+/** A tiny seeded PRNG, so a failing random sequence can be replayed. */
+const mulberry32 = (seed: number) => () => {
+  seed |= 0;
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 
 const extensions = [
   RootBlockSchemaExtension,
@@ -283,6 +295,218 @@ describe('relations across docs', () => {
     });
   });
 
+  describe('writing across docs', () => {
+    const reversesOn = (db: DatabaseBlockModel) =>
+      db.props.columns.filter(c => c.type === 'relation-reverse');
+    const storedLinks = (rowId: string) =>
+      projects.props.cells[rowId]?.[relationId]?.value;
+
+    test('retargeting into another doc stores the doc and adds the reverse there', () => {
+      const fresh = addColumn(projects, relationColumnConfig, 'Fresh');
+      expect(retargetRelation(projects, fresh, refOf(tasks))).toBe(true);
+      expect(projects.props.columns.find(c => c.id === fresh)?.data).toEqual({
+        targetDatabaseId: tasks.id,
+        targetDocId: 'doc-b',
+      });
+      const reverse = findReverseProperty(projects, fresh);
+      expect(reverse?.db).toBe(tasks);
+      expect(reverse?.column.data).toMatchObject({ sourceDocId: 'doc-a' });
+
+      // Each doc undoes its own part.
+      storeB.undo();
+      expect(findReverseProperty(projects, fresh)).toBeUndefined();
+      expect(
+        projects.props.columns.find(c => c.id === fresh)?.data
+      ).toMatchObject({ targetDocId: 'doc-b' });
+      storeA.undo();
+      expect(projects.props.columns.find(c => c.id === fresh)?.data).toEqual({
+        targetDatabaseId: '',
+      });
+    });
+
+    test('retargeting away removes the reverse in the other doc', () => {
+      addReverse();
+      const local = addDatabase(
+        { store: storeA, noteId: projects.parent!.id },
+        'Local'
+      );
+      retargetRelation(projects, relationId, refOf(local));
+      expect(reversesOn(tasks)).toHaveLength(0);
+      expect(findReverseProperty(projects, relationId)?.db).toBe(local);
+      expect(storedLinks(p1)).toEqual([]);
+
+      storeB.undo();
+      expect(reversesOn(tasks)).toHaveLength(1);
+      storeA.undo();
+      expect(storedLinks(p1)).toEqual([t1, t3]);
+      expect(findReverseProperty(projects, relationId)?.db).toBe(tasks);
+    });
+
+    test('the two-way switch writes only the other doc', () => {
+      storeA.resetHistory();
+      setRelationTwoWay(projects, relationId, true);
+      expect(reversesOn(tasks)).toHaveLength(1);
+      setRelationTwoWay(projects, relationId, true);
+      expect(reversesOn(tasks)).toHaveLength(1);
+      expect(storeA.canUndo).toBe(false);
+
+      setRelationTwoWay(projects, relationId, false);
+      expect(reversesOn(tasks)).toHaveLength(0);
+      expect(storedLinks(p1)).toEqual([t1, t3]);
+      storeB.undo();
+      expect(reversesOn(tasks)).toHaveLength(1);
+    });
+
+    test('a reverse cell edits the source cells in the other doc', () => {
+      const reverse = addReverse();
+      toggleReverseLink(tasks, reverse.id, t2, p2);
+      expect(storedLinks(p2)).toEqual([t3, t2]);
+      expect(valueOf(tasks, t2, reverse.id)).toEqual([p2]);
+      expect(tasks.props.cells[t2]?.[reverse.id]).toBeUndefined();
+
+      storeA.undo();
+      expect(storedLinks(p2)).toEqual([t3]);
+    });
+
+    test('both sides always agree after random edits on either side', () => {
+      const random = mulberry32(2026);
+      const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)];
+      const reverseId = addReverse().id;
+      for (let step = 0; step < 150; step++) {
+        const sources = projects.children.map(r => r.id);
+        const targets = tasks.children.map(r => r.id);
+        const roll = random();
+        if (roll < 0.4 && sources.length && targets.length) {
+          const row = pick(sources);
+          const current =
+            (valueOf(projects, row, relationId) as string[]) ?? [];
+          const target = pick(targets);
+          setCell(
+            projects,
+            row,
+            relationId,
+            current.includes(target)
+              ? current.filter(id => id !== target)
+              : [...current, target]
+          );
+        } else if (roll < 0.8 && sources.length && targets.length) {
+          toggleReverseLink(tasks, reverseId, pick(targets), pick(sources));
+        } else if (roll < 0.86 && targets.length > 1) {
+          storeB.deleteBlock(storeB.getModelById(pick(targets))!);
+        } else if (roll < 0.9 && sources.length > 1) {
+          storeA.deleteBlock(storeA.getModelById(pick(sources))!);
+        } else if (roll < 0.95) {
+          addRow(tasks, `Task ${step}`);
+        } else {
+          addRow(projects, `Project ${step}`);
+        }
+
+        const fromA = new Set<string>();
+        for (const row of projects.children) {
+          const linked = resolveLinkedRows(projects, row.id, relationId);
+          for (const target of linked?.rowIds ?? []) {
+            fromA.add(`${row.id}->${target}`);
+          }
+        }
+        const fromB = new Set<string>();
+        for (const row of tasks.children) {
+          for (const source of (valueOf(
+            tasks,
+            row.id,
+            reverseId
+          ) as string[]) ?? []) {
+            fromB.add(`${source}->${row.id}`);
+          }
+        }
+        expect(fromB).toEqual(fromA);
+      }
+    });
+
+    test('deleting the relation removes its reverse in the other doc', () => {
+      addReverse();
+      new DatabaseBlockDataSource(projects).propertyDelete(relationId);
+      expect(reversesOn(tasks)).toHaveLength(0);
+
+      storeB.undo();
+      storeA.undo();
+      expect(findReverseProperty(projects, relationId)?.db).toBe(tasks);
+    });
+
+    test('deleting the reverse only switches two-way off', () => {
+      const reverse = addReverse();
+      new DatabaseBlockDataSource(tasks).propertyDelete(reverse.id);
+      expect(findReverseProperty(projects, relationId)).toBeUndefined();
+      expect(valueOf(projects, p1, relationId)).toEqual([t1, t3]);
+    });
+
+    test('retyping the relation removes its reverse in the other doc', () => {
+      addReverse();
+      new DatabaseBlockDataSource(projects).propertyTypeSet(
+        relationId,
+        numberColumnConfig.type
+      );
+      expect(reversesOn(tasks)).toHaveLength(0);
+    });
+
+    test('a duplicated relation gets its own reverse in the other doc', () => {
+      addReverse();
+      const copyId = new DatabaseBlockDataSource(projects).propertyDuplicate(
+        relationId
+      )!;
+      expect(reversesOn(tasks)).toHaveLength(2);
+      expect(findReverseProperty(projects, copyId)?.db).toBe(tasks);
+      expect(
+        valueOf(tasks, t3, findReverseProperty(projects, copyId)!.column.id)
+      ).toEqual([p1, p2]);
+    });
+
+    test('dependants of the reverse are found in both docs', () => {
+      const reverse = addReverse();
+      addColumn(projects, rollupColumnConfig, 'Linked back', {
+        relationPropertyId: relationId,
+        targetPropertyId: reverse.id,
+        calc: 'count',
+        display: 'number',
+      });
+      addColumn(tasks, rollupColumnConfig, 'Project count', {
+        relationPropertyId: reverse.id,
+        targetPropertyId: '',
+        calc: 'count',
+        display: 'number',
+      });
+      const { database, dependants } = reverseDependants(projects, relationId);
+      expect(database).toBe(tasks);
+      expect(dependants).toEqual([
+        { kind: 'property', name: 'Project count', database: 'Tasks' },
+        { kind: 'property', name: 'Linked back', database: 'Projects' },
+      ]);
+    });
+
+    describe('a read-only doc', () => {
+      test('gets no reverse from the two-way switch', () => {
+        storeB.readonly = true;
+        setRelationTwoWay(projects, relationId, true);
+        expect(reversesOn(tasks)).toHaveLength(0);
+      });
+
+      test('keeps its relation cells when edited from the reverse side', () => {
+        const reverse = addReverse();
+        storeA.readonly = true;
+        toggleReverseLink(tasks, reverse.id, t2, p2);
+        expect(storedLinks(p2)).toEqual([t3]);
+      });
+
+      test('keeps its reverse when the relation is deleted elsewhere', () => {
+        addReverse();
+        storeB.readonly = true;
+        new DatabaseBlockDataSource(projects).propertyDelete(relationId);
+        expect(reversesOn(tasks)).toHaveLength(1);
+        // The orphan shows nothing until someone deletes it.
+        expect(valueOf(tasks, t3, reversesOn(tasks)[0].id)).toEqual([]);
+      });
+    });
+  });
+
   describe('compatibility', () => {
     test('same-doc relations load nothing and keep their stored shape', () => {
       const loader: DocLoader = { retainDoc: vi.fn(() => () => {}) };
@@ -291,7 +515,7 @@ describe('relations across docs', () => {
       const local = addDatabase(a, 'Local');
       const l1 = addRow(local, 'Local 1');
       const localRelation = addColumn(projects, relationColumnConfig, 'Local');
-      retargetRelation(projects, localRelation, local.id);
+      retargetRelation(projects, localRelation, refOf(local));
       setCell(projects, p1, localRelation, [l1]);
 
       expect(
@@ -311,7 +535,7 @@ describe('relations across docs', () => {
     test('retargeting to this page drops the doc of the old target', () => {
       const a = { store: storeA, noteId: projects.parent!.id };
       const local = addDatabase(a, 'Local');
-      retargetRelation(projects, relationId, local.id);
+      retargetRelation(projects, relationId, refOf(local));
       expect(
         projects.props.columns.find(c => c.id === relationId)?.data
       ).toEqual({ targetDatabaseId: local.id });
@@ -421,6 +645,32 @@ describe('loading another doc', () => {
     expect(resolveDatabase(projects.store, ref).status).toBe('loading');
     onReady?.();
     expect(resolveDatabase(projects.store, ref).status).toBe('missing');
+  });
+
+  test('retargeting waits until the old and the new target are loaded', () => {
+    const data = () => projects.props.columns.find(c => c.id === relationId);
+    const local = projects.store.getModelById(
+      projects.store.addBlock(
+        'affine:database',
+        { columns: [], title: new Text('Local') },
+        projects.parent!.id
+      )
+    ) as DatabaseBlockModel;
+    expect(retargetRelation(projects, relationId, refOf(local))).toBe(false);
+    expect(data()?.data).toEqual({
+      targetDatabaseId: 'tasks',
+      targetDocId: 'doc-c',
+    });
+    expect(projects.props.cells[p1]?.[relationId]?.value).toEqual(['t1']);
+
+    onReady?.();
+    expect(retargetRelation(projects, relationId, refOf(local))).toBe(true);
+    expect(data()?.data).toEqual({ targetDatabaseId: local.id });
+
+    const other = { docId: 'doc-d', databaseId: 'x' };
+    workspace.createDoc('doc-d');
+    expect(retargetRelation(projects, relationId, other)).toBe(false);
+    expect(data()?.data).toEqual({ targetDatabaseId: local.id });
   });
 
   test('releases the docs it retained when the loader is disposed', () => {
