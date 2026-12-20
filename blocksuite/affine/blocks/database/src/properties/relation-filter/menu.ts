@@ -6,6 +6,7 @@ import type { Property } from '@blocksuite/data-view';
 import { html } from 'lit';
 
 import { DataSourceOfKey } from '../../context/database-model.js';
+import type { DatabaseI18nKey } from '../../i18n.js';
 import { relationMenuPostfixStyle } from '../relation/cell-renderer-css.js';
 import {
   choiceSubMenu,
@@ -15,6 +16,17 @@ import {
 import { linkedDatabaseOf } from '../relation/resolve.js';
 import { relationFilterFunctions, relationFilterName } from './compute.js';
 import type { RelationFilterPropertyData } from './define.js';
+
+/**
+ * Translated labels of the view filters that read as words; the rest, such
+ * as `≥`, keep their symbol.
+ */
+const CONDITION_LABEL_KEYS: Partial<Record<string, DatabaseI18nKey>> = {
+  isChecked: 'com.affine.database.relation.filter.condition.isChecked',
+  isUnchecked: 'com.affine.database.relation.filter.condition.isUnchecked',
+  isEmpty: 'com.affine.database.relation.filter.condition.isEmpty',
+  isNotEmpty: 'com.affine.database.relation.filter.condition.isNotEmpty',
+};
 
 /**
  * The filtered relation's settings in its property menu: which relation to
@@ -66,7 +78,10 @@ export const relationFilterMenuItems = (
     choiceSubMenu({
       name: t('com.affine.database.relation.filter.condition'),
       current: current ?? '',
-      options: functions.map(f => ({ id: f.name, name: f.label })),
+      options: functions.map(f => {
+        const key = CONDITION_LABEL_KEYS[f.name];
+        return { id: f.name, name: key ? t(key) : f.label };
+      }),
       notSetText,
       onSelect: id => update({ condition: id }),
     }),

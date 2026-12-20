@@ -17,7 +17,10 @@ import {
   ParagraphBlockSchemaExtension,
   RootBlockSchemaExtension,
 } from '@blocksuite/affine-model';
-import { FeatureFlagService } from '@blocksuite/affine-shared/services';
+import {
+  FeatureFlagService,
+  type TranslationService,
+} from '@blocksuite/affine-shared/services';
 import { type Store, Text } from '@blocksuite/store';
 import {
   createAutoIncrementIdGenerator,
@@ -72,6 +75,19 @@ const inputOf = (
     if (nested) return nested;
   }
   return undefined;
+};
+
+/**
+ * Every string a rendered menu item shows: template values, nested templates
+ * and the content passed to menu entries rendered as elements.
+ */
+const textsOf = (node: unknown): string[] => {
+  if (typeof node === 'string') return [node];
+  if (Array.isArray(node)) return node.flatMap(textsOf);
+  if (!node || typeof node !== 'object') return [];
+  if ('values' in node) return textsOf(node.values);
+  const { content } = node as { content?: unknown };
+  return typeof content === 'function' ? textsOf(content()) : [];
 };
 
 /**
@@ -285,9 +301,12 @@ describe('filtered relation property', () => {
   });
 
   describe('property menu', () => {
-    const menuOf = (propertyId: string) => {
+    const menuOf = (
+      propertyId: string,
+      translate: TranslationService['translate'] = () => undefined
+    ) => {
       const services = new Map<unknown, unknown>([
-        [EditorHostKey, { std: { getOptional: () => undefined } }],
+        [EditorHostKey, { std: { getOptional: () => ({ translate }) } }],
         [DatabaseBlockModelKey, projects],
         [DataSourceOfKey, databaseDataSourceOf],
       ]);
@@ -317,6 +336,21 @@ describe('filtered relation property', () => {
       const input = inputOf(items.at(-1)?.(fakeMenu, 0));
       return { items, input, writes: () => writes };
     };
+
+    test('shows the condition in the app language', () => {
+      const translate = (key: string) =>
+        key === 'com.affine.database.relation.filter.condition.isChecked'
+          ? 'Ist abgehakt'
+          : undefined;
+      const { items } = menuOf(filtered('isChecked', doneId), translate);
+      // A menu whose search matches every item, so each one renders.
+      const fakeMenu = {
+        showSearch$: { value: false },
+        search: () => true,
+      } as never;
+      const texts = items.flatMap(item => textsOf(item(fakeMenu, 0)));
+      expect(texts).toContain('Ist abgehakt');
+    });
 
     test('offers the number only for a filter that takes one', () => {
       expect(menuOf(filtered('isChecked', doneId)).input).toBeUndefined();

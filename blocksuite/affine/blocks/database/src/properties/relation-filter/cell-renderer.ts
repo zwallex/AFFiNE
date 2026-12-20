@@ -11,13 +11,13 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import { DatabaseBlockModelKey } from '../../context/database-model.js';
 import { EditorHostKey } from '../../context/host-context.js';
+import { databaseT } from '../../i18n.js';
 import { relationCellStyle } from '../relation/cell-renderer-css.js';
 import {
   type RelationRow,
   renderRelationChip,
   toRelationRow,
 } from '../relation/chips.js';
-import { relationT } from '../relation/i18n.js';
 import { rowById } from '../relation/links.js';
 import { linkedDatabaseOf } from '../relation/resolve.js';
 import {
@@ -60,7 +60,7 @@ export class RelationFilterCell extends BaseCellRenderer<
   override render() {
     const rows = this.rows$.value;
     if (rows.length === 0) return nothing;
-    const untitled = relationT(this.std)(
+    const untitled = databaseT(this.std)(
       'com.affine.database.relation.untitled'
     );
     return repeat(

@@ -13,6 +13,7 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import { DatabaseBlockModelKey } from '../../context/database-model.js';
 import { EditorHostKey } from '../../context/host-context.js';
+import { databaseT } from '../../i18n.js';
 import {
   relationCellStyle,
   relationChipIconStyle,
@@ -32,7 +33,6 @@ import type {
 } from './data.js';
 import { relationPropertyModelConfig } from './define.js';
 import { toggleReverseLink } from './edit.js';
-import { relationT } from './i18n.js';
 import { rowById } from './links.js';
 import { relationMenuItems } from './menu.js';
 import { resolveLinkedRows } from './resolve.js';
@@ -50,7 +50,7 @@ abstract class RelationCellBase<
   }
 
   protected get t() {
-    return relationT(this.std);
+    return databaseT(this.std);
   }
 
   /** The database this cell's own row lives in. */

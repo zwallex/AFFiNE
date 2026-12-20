@@ -16,7 +16,6 @@ import type { TemplateResult } from 'lit';
 import { z } from 'zod';
 
 import { patchForAudioEmbedView } from './audio/audio-view';
-import { patchDatabaseRelationI18n } from './database-relation-i18n';
 import { buildDocDisplayMetaExtension } from './display-meta';
 import { patchDocModeService } from './doc-mode-service';
 import { patchDocUrlExtensions } from './doc-url';
@@ -29,6 +28,7 @@ import {
   type ReferenceReactRenderer,
 } from './reference-renderer';
 import { patchSideBarService } from './side-bar-service';
+import { patchTranslation } from './translation';
 
 const optionsSchema = z.object({
   // services
@@ -109,7 +109,7 @@ export class AffineEditorViewExtension extends ViewExtensionProvider<AffineEdito
         patchFileSizeLimitExtension(framework),
         buildDocDisplayMetaExtension(framework),
         patchForAudioEmbedView(reactToLit),
-        patchDatabaseRelationI18n(),
+        patchTranslation(),
       ])
       .register(patchDocUrlExtensions(framework))
       .register(patchQuickSearchService(framework));

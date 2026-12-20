@@ -3,10 +3,9 @@ import {
   countRelationLinks,
   DatabaseBlockDataSource,
   databaseBlockProperties,
+  databaseT,
   findReverseProperty,
-  RELATION_I18N_EN,
   relationCandidates,
-  relationT,
   resolveLinkedRows,
   retargetRelation,
   setRelationTwoWay,
@@ -21,17 +20,18 @@ import {
   ParagraphBlockSchemaExtension,
   RootBlockSchemaExtension,
 } from '@blocksuite/affine-model';
-import { FeatureFlagService } from '@blocksuite/affine-shared/services';
-import type { Store } from '@blocksuite/store';
+import {
+  FeatureFlagService,
+  TranslationExtension,
+  type TranslationParams,
+} from '@blocksuite/affine-shared/services';
+import type { ExtensionType, Store } from '@blocksuite/store';
 import { Text } from '@blocksuite/store';
 import {
   createAutoIncrementIdGenerator,
   TestWorkspace,
 } from '@blocksuite/store/test';
-import { beforeEach, describe, expect, test } from 'vitest';
-
-import de from '../../../../../../packages/frontend/i18n/src/resources/de.json';
-import en from '../../../../../../packages/frontend/i18n/src/resources/en.json';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 const extensions = [
   RootBlockSchemaExtension,
@@ -41,7 +41,7 @@ const extensions = [
   FeatureFlagService,
 ];
 
-function createStore(): Store {
+function createStore(more: ExtensionType[] = []): Store {
   const collection = new TestWorkspace({
     id: 'test-collection',
     idGenerator: createAutoIncrementIdGenerator(),
@@ -49,7 +49,7 @@ function createStore(): Store {
   collection.meta.initialize();
   const doc = collection.createDoc('doc0');
   doc.load();
-  return doc.getStore({ extensions });
+  return doc.getStore({ extensions: [...extensions, ...more] });
 }
 
 const { relationColumnConfig, rollupColumnConfig, relationFilterColumnConfig } =
@@ -68,7 +68,7 @@ const mulberry32 = (seed: number) => () => {
  * Projects (A) relate to tasks (B) on the same page, configured the way the
  * property menu does it: a relation without a target, then `retargetRelation`.
  */
-describe('relation column config and two-way edits (spec 0002)', () => {
+describe('relation column config and two-way edits', () => {
   let store: Store;
   let noteId: string;
   let projects: DatabaseBlockModel;
@@ -118,7 +118,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     retargetRelation(projects, relationId, tasks.id);
   });
 
-  describe('AC1 linked database candidates', () => {
+  describe('linked database candidates', () => {
     test('lists the other databases on the page, the current one marked', () => {
       const other = addDatabase('Other');
       const candidates = relationCandidates(projects, relationId);
@@ -128,7 +128,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     });
   });
 
-  describe('AC4 retargeting', () => {
+  describe('retargeting', () => {
     test('counts the stored links that retargeting would remove', () => {
       updateCell(projects, p1, { columnId: relationId, value: [t1, t2] });
       updateCell(projects, p2, { columnId: relationId, value: [t3] });
@@ -158,7 +158,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     });
   });
 
-  describe('AC5 rollup and filtered relation config items', () => {
+  describe('rollup and filtered relation config items', () => {
     test('rollup and filtered relation offer menu items', () => {
       expect(rollupColumnConfig.renderer.menuItems).toBeTypeOf('function');
       expect(relationFilterColumnConfig.renderer.menuItems).toBeTypeOf(
@@ -168,7 +168,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     });
   });
 
-  describe('AC6 two-way switch', () => {
+  describe('two-way switch', () => {
     test('on by default: a new relation gets its reverse on the target', () => {
       const reverse = reverseOf();
       expect(reverse?.db.id).toBe(tasks.id);
@@ -193,7 +193,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     });
   });
 
-  describe('AC7/AC9 editing from the reverse side', () => {
+  describe('editing from the reverse side', () => {
     test('checking a source row stores the link on the source', () => {
       toggleReverseLink(tasks, reverseOf()!.column.id, t2, p1);
       expect(stored(projects, p1, relationId)).toEqual([t2]);
@@ -229,7 +229,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     });
   });
 
-  describe('AC8 both sides always agree', () => {
+  describe('both sides always agree', () => {
     test('random edit sequences on both sides plus row deletion', () => {
       const random = mulberry32(2026);
       const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)];
@@ -281,7 +281,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     });
   });
 
-  describe('AC10 deleting either side', () => {
+  describe('deleting either side', () => {
     test('deleting the reverse keeps the relation and its links', () => {
       updateCell(projects, p1, { columnId: relationId, value: [t1] });
       new DatabaseBlockDataSource(tasks).propertyDelete(reverseOf()!.column.id);
@@ -290,7 +290,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     });
   });
 
-  describe('AC12 flag off', () => {
+  describe('flag off', () => {
     test('editing from the reverse side works with the flag off', () => {
       expect(
         store.get(FeatureFlagService).getFlag('enable_database_relation')
@@ -300,38 +300,34 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     });
   });
 
-  describe('AC14 translations', () => {
-    const resources: Record<string, Record<string, string>> = { en, de };
-    const resource = (lang: string) => resources[lang];
-
-    test('every relation key exists in en.json with the same text', () => {
-      const en = resource('en');
-      for (const [key, text] of Object.entries(RELATION_I18N_EN)) {
-        expect(en[key], key).toBe(text);
-      }
-    });
-
-    test('every relation key is translated in de.json', () => {
-      const de = resource('de');
-      for (const key of Object.keys(RELATION_I18N_EN)) {
-        expect(de[key], key).toBeTruthy();
-      }
-    });
-
-    test('the experimental flag has English and German texts', () => {
-      const prefix =
-        'com.affine.settings.workspace.experimental-features.enable-database-relation';
-      for (const lang of ['en', 'de']) {
-        expect(resource(lang)[`${prefix}.name`]).toBeTruthy();
-        expect(resource(lang)[`${prefix}.description`]).toBeTruthy();
-      }
-    });
-
-    test('falls back to English and fills in parameters', () => {
-      const t = relationT(undefined);
+  describe('translations', () => {
+    test('uses the text the app provides, with its params', () => {
+      const translate = vi.fn((key: string, params?: TranslationParams) =>
+        key === 'com.affine.database.relation.show-on'
+          ? `Auf ${params?.database} zeigen`
+          : undefined
+      );
+      const scope = createStore([TranslationExtension({ translate })]);
+      const t = databaseT(scope);
       expect(
         t('com.affine.database.relation.show-on', { database: 'Tasks' })
-      ).toBe('Show on Tasks');
+      ).toBe('Auf Tasks zeigen');
+      expect(translate).toHaveBeenCalledWith(
+        'com.affine.database.relation.show-on',
+        { database: 'Tasks' }
+      );
+    });
+
+    test('returns the key where the app has no text', () => {
+      const scope = createStore([
+        TranslationExtension({ translate: () => undefined }),
+      ]);
+      expect(databaseT(scope)('com.affine.database.relation.untitled')).toBe(
+        'com.affine.database.relation.untitled'
+      );
+      expect(databaseT(undefined)('com.affine.database.row-icon.add')).toBe(
+        'com.affine.database.row-icon.add'
+      );
     });
   });
 });
