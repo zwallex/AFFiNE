@@ -1,8 +1,19 @@
 import type { DatabaseBlockModel } from '@blocksuite/affine-model';
+import type {
+  LinkedDatabaseCandidate,
+  LinkedDatabaseService,
+} from '@blocksuite/affine-shared/services';
 import type { Store, Workspace } from '@blocksuite/store';
-import { type ReadonlySignal, signal, untracked } from '@preact/signals-core';
+import {
+  batch,
+  computed,
+  type ReadonlySignal,
+  type Signal,
+  signal,
+  untracked,
+} from '@preact/signals-core';
 
-import { getDatabase } from '../../utils/database-lookup.js';
+import { getDatabase, getDatabases } from '../../utils/database-lookup.js';
 
 /**
  * Where a database lives: its doc and its block. A relation can point at a
@@ -31,9 +42,201 @@ export const isSameDatabase = (
 ): boolean =>
   !!a && !!b && a.docId === b.docId && a.databaseId === b.databaseId;
 
-/** Whether this client may change the doc `db` lives in. */
-export const canWriteDatabase = (db: DatabaseBlockModel): boolean =>
-  !db.store.readonly;
+/** Most results of a fallback search, as in the app. */
+const RESULT_LIMIT = 20;
+
+const workspaceChanges = new WeakMap<Workspace, ReadonlySignal<number>>();
+
+/**
+ * Makes the running computed re-run whenever docs are added to or removed
+ * from `workspace` or their meta (title, trash, update time) changes.
+ */
+const trackWorkspaceChanges = (workspace: Workspace): number => {
+  let changes = workspaceChanges.get(workspace);
+  if (!changes) {
+    const version = signal(0);
+    workspace.slots.docListUpdated.subscribe(() => version.value++);
+    workspaceChanges.set(workspace, version);
+    changes = version;
+  }
+  return changes.value;
+};
+
+const docPresence = new WeakMap<
+  Workspace,
+  Map<string, ReadonlySignal<boolean>>
+>();
+
+/**
+ * Whether `workspace` has the doc `docId`. Changes only when the doc is added
+ * or removed, e.g. when sync delivers it, not on every meta change.
+ */
+const docExists$ = (
+  workspace: Workspace,
+  docId: string
+): ReadonlySignal<boolean> => {
+  let docs = docPresence.get(workspace);
+  if (!docs) {
+    docs = new Map();
+    docPresence.set(workspace, docs);
+  }
+  let exists = docs.get(docId);
+  if (!exists) {
+    exists = computed(() => {
+      trackWorkspaceChanges(workspace);
+      return !!workspace.getDoc(docId);
+    });
+    docs.set(docId, exists);
+  }
+  return exists;
+};
+
+const always = computed(() => true);
+
+/**
+ * Without the app (unit tests, playground): docs are loaded in place and
+ * ready at once, the trash is read from the workspace meta, every doc whose
+ * store is not read-only can be changed, and search covers loaded docs only.
+ */
+const fallbackService = (workspace: Workspace): LinkedDatabaseService => {
+  const metaOf = (docId: string) => {
+    trackWorkspaceChanges(workspace);
+    return workspace.meta.getDocMeta(docId);
+  };
+  const trashedDocs = new Map<string, ReadonlySignal<boolean>>();
+  return {
+    searchDatabases: async query => {
+      const text = query.trim().toLowerCase();
+      const docs = [...workspace.docs.values()]
+        .filter(doc => doc.loaded && !metaOf(doc.id)?.trash)
+        .sort(
+          (a, b) =>
+            (metaOf(b.id)?.updatedDate ?? 0) - (metaOf(a.id)?.updatedDate ?? 0)
+        );
+      const candidates: LinkedDatabaseCandidate[] = docs.flatMap(doc => {
+        const docTitle = metaOf(doc.id)?.title ?? '';
+        return getDatabases(doc.getStore({ id: doc.id })).map(db => ({
+          docId: doc.id,
+          databaseId: db.id,
+          databaseName: db.props.title.toString(),
+          docTitle,
+        }));
+      });
+      return candidates
+        .filter(
+          ({ databaseName, docTitle }) =>
+            !text ||
+            databaseName.toLowerCase().includes(text) ||
+            docTitle.toLowerCase().includes(text)
+        )
+        .slice(0, RESULT_LIMIT);
+    },
+    retainDoc: (docId, onReady) => {
+      workspace.getDoc(docId)?.load();
+      onReady();
+      return () => {};
+    },
+    canEdit$: () => always,
+    isTrashed$: docId => {
+      let trashed = trashedDocs.get(docId);
+      if (!trashed) {
+        trashed = computed(() => !!metaOf(docId)?.trash);
+        trashedDocs.set(docId, trashed);
+      }
+      return trashed;
+    },
+    indexing$: signal(false),
+  };
+};
+
+type Registration = {
+  service: LinkedDatabaseService;
+  /** Editors that registered `service`; it is released with the last. */
+  users: number;
+  ready: Map<string, Signal<boolean>>;
+  releases: (() => void)[];
+};
+
+const registrations = new WeakMap<Workspace, Registration>();
+
+/**
+ * Releases the docs `registration` retained. Their ready signals turn false,
+ * so computeds that read them re-run and retain the docs again through the
+ * service registered then.
+ */
+const releaseDocs = (registration: Registration) => {
+  registration.releases.forEach(release => release());
+  registration.releases = [];
+  batch(() => {
+    registration.ready.forEach(ready => {
+      ready.value = false;
+    });
+  });
+};
+
+const registrationOf = (workspace: Workspace): Registration => {
+  let registration = registrations.get(workspace);
+  if (!registration) {
+    registration = {
+      service: fallbackService(workspace),
+      users: 0,
+      ready: new Map(),
+      releases: [],
+    };
+    registrations.set(workspace, registration);
+  }
+  return registration;
+};
+
+/**
+ * The service relations of `workspace` use to reach other docs: the one the
+ * app registered, or a BlockSuite-only fallback.
+ */
+export const linkedDatabaseService = (
+  workspace: Workspace
+): LinkedDatabaseService => registrationOf(workspace).service;
+
+/**
+ * Lets relations of `workspace` reach other docs through the app's
+ * `service`, e.g. to keep them synced. Each editor registers when it mounts
+ * and disposes when it unmounts; editors of one app share one service, and
+ * the docs it retained are released with the last of them. Registering a
+ * different service replaces the current one and releases its docs.
+ */
+export const registerLinkedDatabaseService = (
+  workspace: Workspace,
+  service: LinkedDatabaseService
+): (() => void) => {
+  let registration = registrations.get(workspace);
+  if (registration?.service !== service) {
+    const replaced = registration;
+    registration = { service, users: 0, ready: new Map(), releases: [] };
+    registrations.set(workspace, registration);
+    if (replaced) releaseDocs(replaced);
+  }
+  const current = registration;
+  current.users++;
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    current.users--;
+    if (current.users > 0 || registrations.get(workspace) !== current) return;
+    registrations.delete(workspace);
+    releaseDocs(current);
+  };
+};
+
+/**
+ * Whether this client may change the doc `db` lives in: its store is not
+ * read-only, the user has edit permission and the doc is not in the trash.
+ */
+export const canWriteDatabase = (db: DatabaseBlockModel): boolean => {
+  if (db.store.readonly) return false;
+  const service = linkedDatabaseService(db.store.workspace);
+  const docId = db.store.id;
+  return service.canEdit$(docId).value && !service.isTrashed$(docId).value;
+};
 
 /**
  * Runs `write`, which changes only `partner`, as part of an edit made in doc
@@ -59,68 +262,9 @@ export const writePartner = (
   return true;
 };
 
-/** Loads the docs that relations point into. */
-export interface DocLoader {
-  /**
-   * Starts loading `docId` and keeps it loaded until the returned function
-   * is called. `onReady` runs once the doc's blocks can be read, possibly
-   * before this returns.
-   */
-  retainDoc(docId: string, onReady: () => void): () => void;
-}
-
-/** Without an app loader: load the doc in place, it is ready at once. */
-const fallbackLoader = (workspace: Workspace): DocLoader => ({
-  retainDoc: (docId, onReady) => {
-    workspace.getDoc(docId)?.load();
-    onReady();
-    return () => {};
-  },
-});
-
-type Registration = {
-  loader: DocLoader;
-  ready: Map<string, ReadonlySignal<boolean>>;
-  releases: (() => void)[];
-};
-
-const registrations = new WeakMap<Workspace, Registration>();
-
-const registrationOf = (workspace: Workspace): Registration => {
-  let registration = registrations.get(workspace);
-  if (!registration) {
-    registration = {
-      loader: fallbackLoader(workspace),
-      ready: new Map(),
-      releases: [],
-    };
-    registrations.set(workspace, registration);
-  }
-  return registration;
-};
-
-/**
- * Lets the app load docs for relations of `workspace`, e.g. to keep them
- * synced. The last registration wins. Disposing it releases every doc it
- * retained; later lookups load through the fallback again.
- */
-export const registerDocLoader = (
-  workspace: Workspace,
-  loader: DocLoader
-): (() => void) => {
-  registrationOf(workspace).releases.forEach(release => release());
-  const registration: Registration = { loader, ready: new Map(), releases: [] };
-  registrations.set(workspace, registration);
-  return () => {
-    if (registrations.get(workspace) !== registration) return;
-    registration.releases.forEach(release => release());
-    registrations.delete(workspace);
-  };
-};
-
 /**
  * Whether the blocks of `docId` can be read. The first call per doc starts
- * loading it; the doc then stays loaded as long as its loader is registered.
+ * loading it; the doc then stays loaded as long as its service is registered.
  */
 const docReady$ = (
   workspace: Workspace,
@@ -132,7 +276,7 @@ const docReady$ = (
   const state = signal(false);
   registration.ready.set(docId, state);
   const release = untracked(() =>
-    registration.loader.retainDoc(docId, () => {
+    registration.service.retainDoc(docId, () => {
       state.value = true;
     })
   );
@@ -156,9 +300,14 @@ export const resolveDatabase = (
     const db = getDatabase(from, ref.databaseId);
     return db ? { status: 'ready', db } : { status: 'missing' };
   }
-  const doc = from.workspace.getDoc(ref.docId);
-  if (!doc) return { status: 'missing' };
-  const ready = docReady$(from.workspace, ref.docId).value;
+  const workspace = from.workspace;
+  const doc = docExists$(workspace, ref.docId).value
+    ? workspace.getDoc(ref.docId)
+    : null;
+  if (!doc || linkedDatabaseService(workspace).isTrashed$(ref.docId).value) {
+    return { status: 'missing' };
+  }
+  const ready = docReady$(workspace, ref.docId).value;
   const store = untracked(() => doc.getStore({ id: ref.docId }));
   const db = getDatabase(store, ref.databaseId);
   if (db) return { status: 'ready', db };

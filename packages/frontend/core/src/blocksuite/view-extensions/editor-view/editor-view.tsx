@@ -20,6 +20,7 @@ import { buildDocDisplayMetaExtension } from './display-meta';
 import { patchDocModeService } from './doc-mode-service';
 import { patchDocUrlExtensions } from './doc-url';
 import { patchFileSizeLimitExtension } from './file-size-limit';
+import { patchLinkedDatabase } from './linked-database';
 import { patchNotificationService } from './notification-service';
 import { patchOpenDocExtension } from './open-doc';
 import { patchQuickSearchService } from './quick-search-service';
@@ -110,6 +111,7 @@ export class AffineEditorViewExtension extends ViewExtensionProvider<AffineEdito
         buildDocDisplayMetaExtension(framework),
         patchForAudioEmbedView(reactToLit),
         patchTranslation(),
+        patchLinkedDatabase(framework),
       ])
       .register(patchDocUrlExtensions(framework))
       .register(patchQuickSearchService(framework));
