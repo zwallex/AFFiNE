@@ -38,6 +38,12 @@ jobs:
         run: |
           git checkout .yarnrc.yml
           yarn lint:format
+      - name: i18n generated files committed
+        run: |
+          git checkout packages/frontend/i18n/src/i18n-completenesses.json
+          git diff --exit-code
+      - name: Yarn dedupe
+        run: yarn dedupe --check
       - name: Typecheck
         run: yarn typecheck
       - name: Unit tests (data-view, database)
