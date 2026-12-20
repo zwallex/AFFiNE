@@ -1,6 +1,6 @@
 # 0004: Upstream-ready rework of relations, rollups and row icons
 
-Status: draft
+Status: agreed
 Stage: 1 (rework of stages 1 and 1b before stage 2)
 
 ## Goal
@@ -59,12 +59,13 @@ Unchanged (see non-goals). Derived columns stay computed in `spacialProperties`.
 
 ## Open questions
 
-- Ask the maintainers first? CONTRIBUTING asks for a Discussion before bigger changes, and CommaBot's close message asks for an issue. Proposal: open one Discussion on `toeverything/AFFiNE` describing relations, rollups and the planned PR stack before PR 3, so that architecture feedback arrives before the bulk of the work. This is a public post and needs Alex's go.
-- Row icons upstream: keep in the stack, or fork-only? They are independent of relations.
-- PR 2: is the title cell change still needed once the icon is flag-gated?
+- PR 2: is the title cell change still needed once the icon is flag-gated? Decide while implementing PR 7.
 
 ## Decisions
 
 | Date       | Decision                                                                 | Rationale                                                      |
 | ---------- | ------------------------------------------------------------------------ | -------------------------------------------------------------- |
 | 2026-12-20 | Full upstream-ready rework before stage 2 (Alex, decision card option B) | The retro review found bugs and a gap to the maintainers' bar. |
+| 2026-12-20 | Open a Discussion on `toeverything/AFFiNE` before PR 3 (Alex)            | CONTRIBUTING asks for agreement before bigger changes.         |
+| 2026-12-20 | Row icons go upstream as part of the stack (Alex)                        | Independent, useful feature; same quality bar.                 |
+| 2026-12-20 | Spec agreed (Alex)                                                       |                                                                |
