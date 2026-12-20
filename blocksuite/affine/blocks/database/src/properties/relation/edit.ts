@@ -1,8 +1,6 @@
 import type { DatabaseBlockModel } from '@blocksuite/affine-model';
-import type { Store } from '@blocksuite/store';
 
 import {
-  addProperty,
   getCell,
   updateCells,
   updateProperty,
@@ -15,16 +13,15 @@ import {
 import {
   parseLinkIds,
   relationTargetId,
-  type ReverseRelationPropertyData,
   reverseRelationSource,
 } from './data.js';
+import { addReverseColumn } from './lifecycle.js';
 import { relationLinks$ } from './links.js';
 import {
   ensureReverseProperty,
   findReverseProperty,
   removeReverseProperty,
 } from './resolve.js';
-import { reverseRelationPropertyModelConfig } from './reverse-define.js';
 
 /**
  * Writes behind the relation's property menu and the reverse cell's picker.
@@ -35,14 +32,6 @@ import { reverseRelationPropertyModelConfig } from './reverse-define.js';
 const targetIdOf = (db: DatabaseBlockModel, propertyId: string) =>
   relationTargetId(getColumn(db, propertyId));
 
-const addReverseColumn = (
-  db: DatabaseBlockModel,
-  name: string,
-  data: ReverseRelationPropertyData
-) => {
-  addProperty(db, 'end', reverseRelationPropertyModelConfig.create(name, data));
-};
-
 export type RelationCandidate = {
   id: string;
   title: string;
@@ -51,12 +40,11 @@ export type RelationCandidate = {
 
 /** The databases a relation can point at: every other one on the page. */
 export const relationCandidates = (
-  store: Store,
   db: DatabaseBlockModel,
   propertyId: string
 ): RelationCandidate[] => {
   const current = targetIdOf(db, propertyId);
-  return getDatabases(store)
+  return getDatabases(db.store)
     .filter(candidate => candidate.id !== db.id)
     .map(candidate => ({
       id: candidate.id,
@@ -79,20 +67,20 @@ export const countRelationLinks = (
 
 /**
  * Points the relation at another database. Links to the old one mean nothing
- * there, so every cell is cleared. Two-way display follows along: it stays
- * off if it was switched off, and is on for a relation getting its first
- * target.
+ * there, so every cell is cleared. Two-way display follows along: it is on
+ * for a relation getting its first target and otherwise stays as it was, so
+ * a relation whose previous target was deleted stays one-way.
  */
 export const retargetRelation = (
-  store: Store,
   db: DatabaseBlockModel,
   propertyId: string,
   targetDatabaseId: string
 ): void => {
   const previousId = targetIdOf(db, propertyId);
   if (previousId === undefined || previousId === targetDatabaseId) return;
+  const store = db.store;
   const previous = getDatabase(store, previousId);
-  const twoWay = !previous || !!findReverseProperty(db, propertyId);
+  const twoWay = previousId === '' || !!findReverseProperty(db, propertyId);
 
   store.captureSync();
   store.transact(() => {
@@ -119,15 +107,14 @@ export const retargetRelation = (
 
 /** Shows or hides the relation on its target database (the reverse property). */
 export const setRelationTwoWay = (
-  store: Store,
   db: DatabaseBlockModel,
   propertyId: string,
   on: boolean
 ): void => {
-  const target = getDatabase(store, targetIdOf(db, propertyId));
+  const target = getDatabase(db.store, targetIdOf(db, propertyId));
   if (!target) return;
-  store.captureSync();
-  store.transact(() => {
+  db.store.captureSync();
+  db.store.transact(() => {
     if (on) ensureReverseProperty(db, propertyId, target, addReverseColumn);
     else removeReverseProperty(db, propertyId, target);
   });
@@ -139,7 +126,6 @@ export const setRelationTwoWay = (
  * the write path of a reverse cell: nothing is stored on the reverse side.
  */
 export const setReverseLinks = (
-  store: Store,
   source: DatabaseBlockModel,
   sourcePropertyId: string,
   targetRowId: string,
@@ -161,8 +147,8 @@ export const setReverseLinks = (
   }
   if (Object.keys(changes).length === 0) return;
 
-  store.captureSync();
-  store.transact(() => {
+  source.store.captureSync();
+  source.store.transact(() => {
     updateCells(source, sourcePropertyId, changes);
   });
 };
@@ -172,20 +158,18 @@ export const setReverseLinks = (
  * database starts or stops linking to row `rowId` of `db`.
  */
 export const toggleReverseLink = (
-  store: Store,
   db: DatabaseBlockModel,
   reversePropertyId: string,
   rowId: string,
   sourceRowId: string
 ): void => {
   const pairing = reverseRelationSource(getColumn(db, reversePropertyId));
-  const source = getDatabase(store, pairing?.sourceDatabaseId);
+  const source = getDatabase(db.store, pairing?.sourceDatabaseId);
   if (!pairing || !source) return;
   const links = relationLinks$(source, pairing.sourcePropertyId).value;
   if (links?.target !== db) return;
   const current = links.backward.get(rowId) ?? [];
   setReverseLinks(
-    store,
     source,
     pairing.sourcePropertyId,
     rowId,

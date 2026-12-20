@@ -7,10 +7,10 @@ import { html } from 'lit';
 
 import {
   choiceSubMenu,
-  linkedDatabaseOf,
   relationMenuContext,
   relationPropertiesOf,
 } from '../relation/menu-utils.js';
+import { linkedDatabaseOf } from '../relation/resolve.js';
 import {
   RELATION_CONDITIONS,
   type RelationFilterPropertyData,

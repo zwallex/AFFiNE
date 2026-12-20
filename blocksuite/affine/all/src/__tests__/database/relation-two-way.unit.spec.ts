@@ -115,13 +115,13 @@ describe('relation column config and two-way edits (spec 0002)', () => {
       'end',
       relationColumnConfig.create('Tasks')
     );
-    retargetRelation(store, projects, relationId, tasks.id);
+    retargetRelation(projects, relationId, tasks.id);
   });
 
   describe('AC1 linked database candidates', () => {
     test('lists the other databases on the page, the current one marked', () => {
       const other = addDatabase('Other');
-      const candidates = relationCandidates(store, projects, relationId);
+      const candidates = relationCandidates(projects, relationId);
       expect(candidates.map(c => c.id)).toEqual([tasks.id, other.id]);
       expect(candidates.find(c => c.selected)?.id).toBe(tasks.id);
       expect(candidates.map(c => c.title)).toEqual(['Tasks', 'Other']);
@@ -138,7 +138,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     test('clears every cell, moves the reverse, and is one undo step', () => {
       updateCell(projects, p1, { columnId: relationId, value: [t1, t2] });
       const other = addDatabase('Other');
-      retargetRelation(store, projects, relationId, other.id);
+      retargetRelation(projects, relationId, other.id);
       expect(stored(projects, p1, relationId)).toEqual([]);
       expect(
         tasks.props.columns.filter(c => c.type === 'relation-reverse')
@@ -151,9 +151,9 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     });
 
     test('keeps two-way off when it was switched off', () => {
-      setRelationTwoWay(store, projects, relationId, false);
+      setRelationTwoWay(projects, relationId, false);
       const other = addDatabase('Other');
-      retargetRelation(store, projects, relationId, other.id);
+      retargetRelation(projects, relationId, other.id);
       expect(reverseOf()).toBeUndefined();
     });
   });
@@ -177,16 +177,16 @@ describe('relation column config and two-way edits (spec 0002)', () => {
 
     test('off removes the reverse, on adds it back, links stay', () => {
       updateCell(projects, p1, { columnId: relationId, value: [t1] });
-      setRelationTwoWay(store, projects, relationId, false);
+      setRelationTwoWay(projects, relationId, false);
       expect(reverseOf()).toBeUndefined();
       expect(stored(projects, p1, relationId)).toEqual([t1]);
-      setRelationTwoWay(store, projects, relationId, true);
+      setRelationTwoWay(projects, relationId, true);
       expect(reverseValue(t1)).toEqual([p1]);
     });
 
     test('switching on twice adds one reverse only', () => {
-      setRelationTwoWay(store, projects, relationId, true);
-      setRelationTwoWay(store, projects, relationId, true);
+      setRelationTwoWay(projects, relationId, true);
+      setRelationTwoWay(projects, relationId, true);
       expect(
         tasks.props.columns.filter(c => c.type === 'relation-reverse')
       ).toHaveLength(1);
@@ -195,23 +195,23 @@ describe('relation column config and two-way edits (spec 0002)', () => {
 
   describe('AC7/AC9 editing from the reverse side', () => {
     test('checking a source row stores the link on the source', () => {
-      toggleReverseLink(store, tasks, reverseOf()!.column.id, t2, p1);
+      toggleReverseLink(tasks, reverseOf()!.column.id, t2, p1);
       expect(stored(projects, p1, relationId)).toEqual([t2]);
       expect(reverseValue(t2)).toEqual([p1]);
-      toggleReverseLink(store, tasks, reverseOf()!.column.id, t2, p1);
+      toggleReverseLink(tasks, reverseOf()!.column.id, t2, p1);
       expect(stored(projects, p1, relationId)).toEqual([]);
       expect(reverseValue(t2)).toEqual([]);
     });
 
     test('nothing is stored on the reverse side', () => {
       const reverseId = reverseOf()!.column.id;
-      toggleReverseLink(store, tasks, reverseId, t1, p1);
+      toggleReverseLink(tasks, reverseId, t1, p1);
       expect(tasks.props.cells[t1]?.[reverseId]).toBeUndefined();
     });
 
     test('setting several source rows is one undo step', () => {
       updateCell(projects, p3, { columnId: relationId, value: [t3] });
-      setReverseLinks(store, projects, relationId, t3, [p1, p2]);
+      setReverseLinks(projects, relationId, t3, [p1, p2]);
       expect(stored(projects, p1, relationId)).toEqual([t3]);
       expect(stored(projects, p2, relationId)).toEqual([t3]);
       expect(stored(projects, p3, relationId)).toEqual([]);
@@ -224,7 +224,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     test('drops orphan ids of deleted rows while writing', () => {
       updateCell(projects, p1, { columnId: relationId, value: [t1, t2] });
       store.deleteBlock(store.getModelById(t1)!);
-      setReverseLinks(store, projects, relationId, t3, [p1]);
+      setReverseLinks(projects, relationId, t3, [p1]);
       expect(stored(projects, p1, relationId)).toEqual([t2, t3]);
     });
   });
@@ -251,13 +251,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
           });
         } else if (roll < 0.8 && sources.length && targets.length) {
           // Edit on B: toggle a source in a reverse cell.
-          toggleReverseLink(
-            store,
-            tasks,
-            reverseId,
-            pick(targets),
-            pick(sources)
-          );
+          toggleReverseLink(tasks, reverseId, pick(targets), pick(sources));
         } else if (roll < 0.86 && targets.length > 1) {
           store.deleteBlock(store.getModelById(pick(targets))!);
         } else if (roll < 0.9 && sources.length > 1) {
@@ -301,7 +295,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
       expect(
         store.get(FeatureFlagService).getFlag('enable_database_relation')
       ).toBe(false);
-      toggleReverseLink(store, tasks, reverseOf()!.column.id, t1, p2);
+      toggleReverseLink(tasks, reverseOf()!.column.id, t1, p2);
       expect(stored(projects, p2, relationId)).toEqual([t1]);
     });
   });

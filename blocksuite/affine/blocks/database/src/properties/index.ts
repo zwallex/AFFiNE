@@ -28,6 +28,11 @@ export {
 } from './relation/edit.js';
 export * from './relation/i18n.js';
 export {
+  type PropertyDependant,
+  propertyDependants,
+  reverseDependants,
+} from './relation/lifecycle.js';
+export {
   ensureReverseProperty,
   findReverseProperty,
   resolveLinkedRows,

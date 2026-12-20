@@ -119,3 +119,16 @@ export const removeReverseProperty = (
     .filter(column => isReverseOf(column, source.id, sourcePropertyId))
     .forEach(column => deleteColumn(target, column.id));
 };
+
+/** The database a relation (or reverse relation) property lands in. */
+export const linkedDatabaseOf = (
+  db: DatabaseBlockModel,
+  relationPropertyId: string | undefined
+): DatabaseBlockModel | undefined => {
+  if (!relationPropertyId) return undefined;
+  const column = getColumn(db, relationPropertyId);
+  return getDatabase(
+    db.store,
+    relationTargetId(column) ?? reverseRelationSource(column)?.sourceDatabaseId
+  );
+};

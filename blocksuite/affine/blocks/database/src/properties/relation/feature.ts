@@ -16,18 +16,11 @@ const FLAGGED_TYPES = new Set([
   'icon',
 ]);
 
-/**
- * A reverse relation only exists as the other half of a relation, which
- * creates it; adding one by hand would leave it without a source.
- */
-const NEVER_OFFERED = new Set(['relation-reverse']);
-
 export const isRelationFeatureEnabled = (store: Store): boolean =>
   store.getOptional(FeatureFlagService)?.getFlag(RELATION_FEATURE_FLAG) ??
   false;
 
 export const isPropertyTypeOffered = (store: Store, type: string): boolean => {
-  if (NEVER_OFFERED.has(type)) return false;
   if (FLAGGED_TYPES.has(type)) return isRelationFeatureEnabled(store);
   return true;
 };

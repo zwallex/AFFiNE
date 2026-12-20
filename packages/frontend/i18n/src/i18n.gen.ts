@@ -6965,7 +6965,48 @@ export function useAFFiNEI18N(): {
     /**
       * `Cancel`
       */
-    ["com.affine.database.relation.retarget.cancel"](): string;
+    ["com.affine.database.relation.cancel"](): string;
+    /**
+      * `Hide on {{database}}?`
+      */
+    ["com.affine.database.relation.two-way-off.title"](options: {
+        readonly database: string;
+    }): string;
+    /**
+      * `Hide`
+      */
+    ["com.affine.database.relation.two-way-off.confirm"](): string;
+    /**
+      * `These use the column on {{database}} and will stop working:`
+      */
+    ["com.affine.database.relation.dependants"](options: {
+        readonly database: string;
+    }): string;
+    /**
+      * `{{name}} in {{database}}`
+      */
+    ["com.affine.database.relation.dependant.property"](options: Readonly<{
+        name: string;
+        database: string;
+    }>): string;
+    /**
+      * `Filter of view {{view}}`
+      */
+    ["com.affine.database.relation.dependant.filter"](options: {
+        readonly view: string;
+    }): string;
+    /**
+      * `Sort of view {{view}}`
+      */
+    ["com.affine.database.relation.dependant.sort"](options: {
+        readonly view: string;
+    }): string;
+    /**
+      * `Grouping of view {{view}}`
+      */
+    ["com.affine.database.relation.dependant.group"](options: {
+        readonly view: string;
+    }): string;
     /**
       * `Through relation`
       */

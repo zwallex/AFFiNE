@@ -24,7 +24,15 @@ export const RELATION_I18N_EN = {
   'com.affine.database.relation.retarget.message-many':
     '{{count}} links will be removed.',
   'com.affine.database.relation.retarget.confirm': 'Change',
-  'com.affine.database.relation.retarget.cancel': 'Cancel',
+  'com.affine.database.relation.cancel': 'Cancel',
+  'com.affine.database.relation.two-way-off.title': 'Hide on {{database}}?',
+  'com.affine.database.relation.two-way-off.confirm': 'Hide',
+  'com.affine.database.relation.dependants':
+    'These use the column on {{database}} and will stop working:',
+  'com.affine.database.relation.dependant.property': '{{name}} in {{database}}',
+  'com.affine.database.relation.dependant.filter': 'Filter of view {{view}}',
+  'com.affine.database.relation.dependant.sort': 'Sort of view {{view}}',
+  'com.affine.database.relation.dependant.group': 'Grouping of view {{view}}',
   'com.affine.database.relation.through-relation': 'Through relation',
   'com.affine.database.relation.add-relation-first':
     'Add a relation property first',

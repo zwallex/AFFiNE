@@ -19,7 +19,7 @@ import {
 } from '../relation/chips.js';
 import { relationT } from '../relation/i18n.js';
 import { rowById } from '../relation/links.js';
-import { linkedDatabaseOf } from '../relation/menu-utils.js';
+import { linkedDatabaseOf } from '../relation/resolve.js';
 import {
   type RelationFilterPropertyData,
   relationFilterPropertyModelConfig,
