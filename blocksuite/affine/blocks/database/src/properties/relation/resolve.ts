@@ -4,13 +4,19 @@ import type {
 } from '@blocksuite/affine-model';
 
 import { deleteColumn } from '../../utils/block-utils.js';
-import { getColumn, getDatabase } from '../../utils/database-lookup.js';
+import { getColumn } from '../../utils/database-lookup.js';
 import {
   RELATION_TYPE,
-  relationTargetId,
+  relationTargetRef,
   type ReverseRelationPropertyData,
-  reverseRelationSource,
+  reverseRelationSourceRef,
 } from './data.js';
+import {
+  type DatabaseRef,
+  findDatabase,
+  isSameDatabase,
+  refOf,
+} from './database-ref.js';
 import { relationLinks$ } from './links.js';
 
 /**
@@ -40,27 +46,34 @@ export const resolveLinkedRows = (
     );
   }
 
-  const source = reverseRelationSource(column);
-  if (!source) return undefined;
-  const sourceDb = getDatabase(db.store, source.sourceDatabaseId);
-  if (!sourceDb) return undefined;
+  const source = reverseRelationSourceRef(column, db.store.id);
+  const sourceDb = findDatabase(db.store, source?.database);
+  if (!source || !sourceDb) return undefined;
   // Only answer while the pairing still holds. If the relation was deleted or
-  // now points somewhere else, its ids are not rows of this database.
-  const sourceLinks = relationLinks$(sourceDb, source.sourcePropertyId).value;
-  if (sourceLinks?.target !== db) return undefined;
+  // now points somewhere else, its ids are not rows of this database. The
+  // relation may sit in another doc and see this database through another
+  // store, so compare where the databases live, not their models.
+  const sourceLinks = relationLinks$(sourceDb, source.propertyId).value;
+  if (!sourceLinks || !isSameDatabase(refOf(sourceLinks.target), refOf(db))) {
+    return undefined;
+  }
   return { target: sourceDb, rowIds: sourceLinks.backward.get(rowId) ?? [] };
 };
 
-/** Whether `column` is the reverse of the relation `sourcePropertyId`. */
+/**
+ * Whether `column`, a column of a database in doc `docId`, is the reverse of
+ * the relation `sourcePropertyId` of database `source`.
+ */
 const isReverseOf = (
   column: ColumnDataType,
-  sourceDatabaseId: string,
+  docId: string,
+  source: DatabaseRef,
   sourcePropertyId: string
 ): boolean => {
-  const source = reverseRelationSource(column);
+  const pairing = reverseRelationSourceRef(column, docId);
   return (
-    source?.sourceDatabaseId === sourceDatabaseId &&
-    source.sourcePropertyId === sourcePropertyId
+    pairing?.propertyId === sourcePropertyId &&
+    isSameDatabase(pairing.database, source)
   );
 };
 
@@ -69,12 +82,12 @@ export const findReverseProperty = (
   db: DatabaseBlockModel,
   propertyId: string
 ): { db: DatabaseBlockModel; column: ColumnDataType } | undefined => {
-  const target = getDatabase(
+  const target = findDatabase(
     db.store,
-    relationTargetId(getColumn(db, propertyId))
+    relationTargetRef(getColumn(db, propertyId), db.store.id)
   );
   const column = target?.props.columns$.value.find(c =>
-    isReverseOf(c, db.id, propertyId)
+    isReverseOf(c, target.store.id, refOf(db), propertyId)
   );
   return target && column ? { db: target, column } : undefined;
 };
@@ -95,13 +108,16 @@ export const ensureReverseProperty = (
   ) => void
 ): void => {
   const already = target.props.columns$.value.some(column =>
-    isReverseOf(column, source.id, sourcePropertyId)
+    isReverseOf(column, target.store.id, refOf(source), sourcePropertyId)
   );
   if (already) return;
   const name = source.props.title$.value.toString() || 'Related';
+  // Same-doc pairings keep the shape they had before docs could differ.
+  const sourceDocId = source.store.id;
   addProperty(target, name, {
     sourceDatabaseId: source.id,
     sourcePropertyId,
+    ...(sourceDocId !== target.store.id && { sourceDocId }),
   });
 };
 
@@ -116,7 +132,9 @@ export const removeReverseProperty = (
   target: DatabaseBlockModel
 ): void => {
   target.props.columns$.value
-    .filter(column => isReverseOf(column, source.id, sourcePropertyId))
+    .filter(column =>
+      isReverseOf(column, target.store.id, refOf(source), sourcePropertyId)
+    )
     .forEach(column => deleteColumn(target, column.id));
 };
 
@@ -127,8 +145,9 @@ export const linkedDatabaseOf = (
 ): DatabaseBlockModel | undefined => {
   if (!relationPropertyId) return undefined;
   const column = getColumn(db, relationPropertyId);
-  return getDatabase(
+  return findDatabase(
     db.store,
-    relationTargetId(column) ?? reverseRelationSource(column)?.sourceDatabaseId
+    relationTargetRef(column, db.store.id) ??
+      reverseRelationSourceRef(column, db.store.id)?.database
   );
 };

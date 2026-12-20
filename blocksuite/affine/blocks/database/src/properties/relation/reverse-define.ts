@@ -32,14 +32,22 @@ export const reverseRelationPropertyModelConfig =
       schema: linkIdsSchema,
       default: () => [],
       toString: ({ value, data, dataSource }) => {
-        const source = databaseInDoc(dataSource, data.sourceDatabaseId);
+        const source = databaseInDoc(
+          dataSource,
+          data.sourceDatabaseId,
+          data.sourceDocId
+        );
         return (source ? rowNames(source, value, dataSource) : value).join(
           ', '
         );
       },
       fromString: () => ({ value: [] }),
       toJson: ({ value, data, dataSource }) => {
-        const source = databaseInDoc(dataSource, data.sourceDatabaseId);
+        const source = databaseInDoc(
+          dataSource,
+          data.sourceDatabaseId,
+          data.sourceDocId
+        );
         return source ? rowNames(source, value, dataSource) : [];
       },
       fromJson: () => [],

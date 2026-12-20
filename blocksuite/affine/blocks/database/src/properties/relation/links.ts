@@ -6,9 +6,10 @@ import { computed, type ReadonlySignal } from '@preact/signals-core';
 import { DatabaseBlockModelKey } from '../../context/database-model.js';
 import { EditorHostKey } from '../../context/host-context.js';
 import { getCell } from '../../utils/block-utils.js';
-import { getColumn, getDatabase } from '../../utils/database-lookup.js';
+import { getColumn } from '../../utils/database-lookup.js';
 import { getTextWithResolvedReferences } from '../../utils/title-doc.js';
-import { parseLinkIds, relationTargetId } from './data.js';
+import { parseLinkIds, relationTargetRef } from './data.js';
+import { findDatabase } from './database-ref.js';
 
 /** All links of one relation property, indexed in both directions. */
 export type RelationLinks = {
@@ -24,9 +25,9 @@ const buildLinks = (
   db: DatabaseBlockModel,
   propertyId: string
 ): RelationLinks | undefined => {
-  const target = getDatabase(
+  const target = findDatabase(
     db.store,
-    relationTargetId(getColumn(db, propertyId))
+    relationTargetRef(getColumn(db, propertyId), db.store.id)
   );
   if (!target) return undefined;
   const live = new Set(target.children.map(row => row.id));
@@ -58,7 +59,9 @@ const cache = new WeakMap<
  * of the source cells, the source rows, the target rows or the column, in
  * time linear in rows plus links, and shared by every cell that reads it, so
  * rendering a table never scans the other database per cell. `undefined`
- * when the property is not a relation or its target does not exist.
+ * when the property is not a relation or its target cannot be read: it does
+ * not exist, or its doc is still loading (then the signal updates once the
+ * doc arrives).
  */
 export const relationLinks$ = (
   db: DatabaseBlockModel,
@@ -200,13 +203,15 @@ export const rowIdsFromNames = (
 };
 
 /**
- * A database of the data source's doc by id. Value conversions only get the
- * data source, so this is how they reach the rows a value refers to.
+ * A database by id, in doc `docId` or, without one, in the data source's
+ * doc. Value conversions only get the data source, so this is how they
+ * reach the rows a value refers to.
  */
 export const databaseInDoc = (
   dataSource: DataSource | undefined,
-  databaseId: string
+  databaseId: string,
+  docId?: string
 ): DatabaseBlockModel | undefined => {
   const store = dataSource?.serviceGet(DatabaseBlockModelKey)?.store;
-  return store && getDatabase(store, databaseId);
+  return store && findDatabase(store, { docId: docId ?? store.id, databaseId });
 };
