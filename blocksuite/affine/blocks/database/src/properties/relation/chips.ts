@@ -7,6 +7,7 @@ import { getIcon } from '../../block-icons.js';
 import { getRowIcon } from '../icon/read.js';
 import { renderIconValue } from '../icon/render.js';
 import {
+  relationChipButtonStyle,
   relationChipIconStyle,
   relationChipStyle,
   relationChipTitleStyle,
@@ -39,10 +40,30 @@ export const toRelationRow = (
   };
 };
 
+/**
+ * A linked row as a chip. With `onOpen` the chip is a button that takes the
+ * user to the row; the click stays with the chip, so the cell does not start
+ * editing.
+ */
 export const renderRelationChip = (
   row: RelationRow,
-  untitled: string
-) => html`<span class="${relationChipStyle}">
-  <span class="${relationChipIconStyle}">${row.icon}</span>
-  <span class="${relationChipTitleStyle}">${row.title || untitled}</span>
-</span>`;
+  untitled: string,
+  onOpen?: (event: MouseEvent) => void
+) => {
+  const content = html`<span class="${relationChipIconStyle}">${row.icon}</span>
+    <span class="${relationChipTitleStyle}">${row.title || untitled}</span>`;
+  if (!onOpen) {
+    return html`<span class="${relationChipStyle}">${content}</span>`;
+  }
+  const open = (event: MouseEvent) => {
+    event.stopPropagation();
+    onOpen(event);
+  };
+  return html`<button
+    type="button"
+    class="${relationChipStyle} ${relationChipButtonStyle}"
+    @click="${open}"
+  >
+    ${content}
+  </button>`;
+};

@@ -31,6 +31,20 @@ export const relationChipStyle = css({
   textOverflow: 'ellipsis',
 });
 
+/** A chip that opens its row: a native button that still looks like a chip. */
+export const relationChipButtonStyle = css({
+  border: 'none',
+  font: 'inherit',
+  color: 'inherit',
+  cursor: 'pointer',
+  '&:hover': {
+    color: cssVarV2('button/primary'),
+  },
+  '&:focus-visible': {
+    outline: `2px solid ${cssVarV2('button/primary')}`,
+  },
+});
+
 export const relationChipTitleStyle = css({
   textDecoration: 'underline',
   textUnderlineOffset: '2px',

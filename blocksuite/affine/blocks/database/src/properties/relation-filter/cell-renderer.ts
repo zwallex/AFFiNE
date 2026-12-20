@@ -19,6 +19,7 @@ import {
   toRelationRow,
 } from '../relation/chips.js';
 import { rowById } from '../relation/links.js';
+import { linkedRowOpener } from '../relation/open-row.js';
 import { linkedDatabaseOf } from '../relation/resolve.js';
 import {
   type RelationFilterPropertyData,
@@ -59,14 +60,16 @@ export class RelationFilterCell extends BaseCellRenderer<
 
   override render() {
     const rows = this.rows$.value;
-    if (rows.length === 0) return nothing;
+    const target = this.target$.value;
+    if (rows.length === 0 || !target) return nothing;
     const untitled = databaseT(this.std)(
       'com.affine.database.relation.untitled'
     );
+    const opener = linkedRowOpener(this.std, target);
     return repeat(
       rows,
       row => row.id,
-      row => renderRelationChip(row, untitled)
+      row => renderRelationChip(row, untitled, opener(row.id))
     );
   }
 }

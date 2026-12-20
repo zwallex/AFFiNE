@@ -9,6 +9,7 @@ export * from './detail-panel/note-renderer';
 export { DATABASE_I18N_KEYS, type DatabaseI18nKey, databaseT } from './i18n.js';
 export * from './properties';
 export * from './properties/rich-text/cell-renderer';
+export { RowLinkWatcher } from './row-link-watcher.js';
 export * from './selection.js';
 export * from './service';
 export * from './utils/block-utils';

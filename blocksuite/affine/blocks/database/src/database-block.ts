@@ -506,6 +506,17 @@ export class DatabaseBlockComponent extends CaptionedBlockComponent<DatabaseBloc
         },
       })
   );
+  /**
+   * Opens a row in its detail panel, as the row's expand button does, so a
+   * link to the row can take the user to it. The panel steps through the
+   * current view, also when that view filters the row out.
+   */
+  openRowDetail(rowId: string) {
+    const logic = this.dataViewRootLogic.value;
+    const view = logic.currentView$.value?.view;
+    if (view) logic.openDetailPanel({ view, rowId });
+  }
+
   override renderBlock() {
     const widgets = html`${repeat(
       Object.entries(this.widgets),
