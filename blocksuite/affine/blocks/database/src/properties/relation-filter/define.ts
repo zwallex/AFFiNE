@@ -3,26 +3,22 @@ import zod from 'zod';
 
 export const relationFilterColumnType = propertyType('relation-filter');
 
-export const RELATION_CONDITIONS = [
-  'checked',
-  'unchecked',
-  'notEmpty',
-  'empty',
-  'gte',
-  'lt',
-] as const;
-
-export type RelationCondition = (typeof RELATION_CONDITIONS)[number];
-
-export type RelationFilterPropertyData = {
+/** Column data of a filtered relation property. */
+export const relationFilterDataSchema = zod.object({
   /** The relation on this row to walk. */
-  relationPropertyId: string;
+  relationPropertyId: zod.string(),
   /** The property to test on each linked row. */
-  targetPropertyId: string;
-  condition: RelationCondition;
-  /** Threshold for the numeric conditions; ignored by the rest. */
-  threshold: number;
-};
+  targetPropertyId: zod.string(),
+  /** The view filter function applied to it, such as `isChecked`. */
+  condition: zod.string(),
+  /** The argument of a filter that takes a number; ignored by the rest. */
+  threshold: zod.number(),
+});
+
+/** Column data of a filtered relation property. */
+export type RelationFilterPropertyData = zod.infer<
+  typeof relationFilterDataSchema
+>;
 
 /**
  * A relation narrowed by a condition, which is how a "Done Tasks" column shows
@@ -32,16 +28,11 @@ export const relationFilterPropertyModelConfig =
   relationFilterColumnType.modelConfig({
     name: 'Filtered relation',
     propertyData: {
-      schema: zod.object({
-        relationPropertyId: zod.string(),
-        targetPropertyId: zod.string(),
-        condition: zod.enum(RELATION_CONDITIONS),
-        threshold: zod.number(),
-      }),
+      schema: relationFilterDataSchema,
       default: () => ({
         relationPropertyId: '',
         targetPropertyId: '',
-        condition: 'checked' as const,
+        condition: 'isNotEmpty',
         threshold: 100,
       }),
     },

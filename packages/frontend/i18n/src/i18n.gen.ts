@@ -7048,30 +7048,6 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.database.relation.filter.value"](): string;
     /**
-      * `is checked`
-      */
-    ["com.affine.database.relation.filter.condition.checked"](): string;
-    /**
-      * `is not checked`
-      */
-    ["com.affine.database.relation.filter.condition.unchecked"](): string;
-    /**
-      * `is not empty`
-      */
-    ["com.affine.database.relation.filter.condition.notEmpty"](): string;
-    /**
-      * `is empty`
-      */
-    ["com.affine.database.relation.filter.condition.empty"](): string;
-    /**
-      * `is at least`
-      */
-    ["com.affine.database.relation.filter.condition.gte"](): string;
-    /**
-      * `is below`
-      */
-    ["com.affine.database.relation.filter.condition.lt"](): string;
-    /**
       * `Add icon`
       */
     ["com.affine.database.relation.icon.add"](): string;

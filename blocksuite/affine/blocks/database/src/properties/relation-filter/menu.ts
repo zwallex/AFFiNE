@@ -5,59 +5,87 @@ import {
 import type { Property } from '@blocksuite/data-view';
 import { html } from 'lit';
 
+import { DataSourceOfKey } from '../../context/database-model.js';
+import { relationMenuPostfixStyle } from '../relation/cell-renderer-css.js';
 import {
   choiceSubMenu,
   relationMenuContext,
   throughRelationMenuItems,
 } from '../relation/menu-utils.js';
-import {
-  RELATION_CONDITIONS,
-  type RelationFilterPropertyData,
-} from './define.js';
+import { linkedDatabaseOf } from '../relation/resolve.js';
+import { relationFilterFunctions, relationFilterName } from './compute.js';
+import type { RelationFilterPropertyData } from './define.js';
 
 /**
  * The filtered relation's settings in its property menu: which relation to
- * walk, which property of the linked rows to test, and the condition.
+ * walk, which property of the linked rows to test, and the view filter to
+ * test it with, plus its number when it takes one.
  */
 export const relationFilterMenuItems = (
   property: Property<unknown, unknown, Partial<RelationFilterPropertyData>>
 ): MenuConfig[] => {
   const ctx = relationMenuContext(property);
-  if (!ctx || property.readonly$.value) return [];
-  const { t } = ctx;
+  const dataSourceOf = property.view.serviceGet(DataSourceOfKey);
+  if (!ctx || !dataSourceOf || property.readonly$.value) return [];
+  const { db, t } = ctx;
   const data = property.data$.value;
   const notSetText = t('com.affine.database.relation.linked-database.not-set');
   const update = (patch: Partial<RelationFilterPropertyData>) =>
     property.dataUpdate(current => ({ ...current, ...patch }));
-  const numeric = data.condition === 'gte' || data.condition === 'lt';
+  const sourceOf = (next: Partial<RelationFilterPropertyData>) => {
+    const target = linkedDatabaseOf(db, next.relationPropertyId);
+    return target && dataSourceOf(target);
+  };
+  const functionsOf = (next: Partial<RelationFilterPropertyData>) =>
+    relationFilterFunctions(sourceOf(next), next.targetPropertyId);
+  const functions = functionsOf(data);
+  const current = relationFilterName(
+    data.condition,
+    data.targetPropertyId
+      ? sourceOf(data)?.propertyDataTypeGet(data.targetPropertyId)
+      : undefined
+  );
+  const takesNumber = !!functions.find(f => f.name === current)?.args.length;
 
   const items: MenuConfig[] = [
     ...throughRelationMenuItems(ctx, {
       data,
       propertyName: t('com.affine.database.relation.filter.property'),
-      update,
+      update: patch => {
+        // A filter for the old property's type may not apply to the new one;
+        // fall back to one that does, preferring one without a number, which
+        // would otherwise default to a value that may hide every row.
+        const next = functionsOf({ ...data, ...patch });
+        const applies = next.some(f => f.name === current);
+        const fallback = (next.find(f => f.args.length === 0) ?? next[0])?.name;
+        update(
+          applies || !fallback ? patch : { ...patch, condition: fallback }
+        );
+      },
     }),
     choiceSubMenu({
       name: t('com.affine.database.relation.filter.condition'),
-      current: data.condition ?? '',
-      options: RELATION_CONDITIONS.map(condition => ({
-        id: condition,
-        name: t(`com.affine.database.relation.filter.condition.${condition}`),
-      })),
+      current: current ?? '',
+      options: functions.map(f => ({ id: f.name, name: f.label })),
       notSetText,
       onSelect: id => update({ condition: id }),
     }),
   ];
-  if (numeric) {
+  if (takesNumber) {
     items.push(
       menu.input({
-        prefix: html`<span style="color: var(--affine-text-secondary-color)"
+        prefix: html`<span class="${relationMenuPostfixStyle}"
           >${t('com.affine.database.relation.filter.value')}</span
         >`,
         placeholder: t('com.affine.database.relation.filter.value'),
-        initialValue: String(data.threshold ?? 100),
-        onComplete: value => update({ threshold: Number(value) || 0 }),
-        onBlur: value => update({ threshold: Number(value) || 0 }),
+        initialValue: String(data.threshold ?? ''),
+        // Enter and Escape blur the input too, so this is the one place the
+        // value is written. Text that is not a number keeps the old value.
+        onBlur: text => {
+          const threshold = Number(text);
+          const valid = text.trim() !== '' && Number.isFinite(threshold);
+          if (valid && threshold !== data.threshold) update({ threshold });
+        },
       })
     );
   }

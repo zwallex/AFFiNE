@@ -11,12 +11,8 @@ import type { DataSourceOf } from '../../context/database-model.js';
 import { getColumn } from '../../utils/database-lookup.js';
 import { MAX_RELATION_DEPTH, resolveLinkedRows } from '../relation/resolve.js';
 
-/**
- * The property type string. Kept here rather than in `define.ts` so that
- * `relation-filter`, which walks through rollups, can recognise one without
- * pulling in the renderer and its lit dependencies.
- */
-export const ROLLUP_TYPE = 'rollup';
+/** The property type string; `define.ts` imports this module, not vice versa. */
+const ROLLUP_TYPE = 'rollup';
 
 /** The statistic that needs no target property: the number of linked rows. */
 export const COUNT_ALL = 'count-all';
@@ -101,11 +97,11 @@ type Evaluated = {
 };
 
 /**
- * Rollups being evaluated right now. Evaluation is synchronous, and a rollup
- * can reach another one through a data source (a filtered relation that tests
- * a rollup), where no state can be passed along. Tracking them here catches a
- * rollup that reaches itself on any path, and caps how many rollups one value
- * may depend on in a chain.
+ * Derived values (rollups and filtered relations) being evaluated right now.
+ * Evaluation is synchronous, and one can reach another through a data source
+ * (a filtered relation that tests a rollup), where no state can be passed
+ * along. Tracking them here catches a value that reaches itself on any path,
+ * and caps how many derived values one value may depend on in a chain.
  */
 const inProgress = new Set<string>();
 
@@ -115,6 +111,35 @@ const inProgress = new Set<string>();
  * read tells.
  */
 let cutCount = 0;
+
+/** Identifies the derived value of `propertyId` on `rowId` of `db`. */
+export const derivedValueKey = (
+  db: DatabaseBlockModel,
+  rowId: string,
+  propertyId: string
+): string => `${db.store.id}:${db.id}:${rowId}:${propertyId}`;
+
+/**
+ * Runs `run` for the derived value `key`, unless that value is already being
+ * evaluated further up the chain (a cycle) or the chain is longer than
+ * `MAX_RELATION_DEPTH`; then the evaluation is cut short and `onCut` answers.
+ */
+export const withCycleGuard = <T>(
+  key: string,
+  onCut: () => T,
+  run: () => T
+): T => {
+  if (inProgress.has(key) || inProgress.size > MAX_RELATION_DEPTH) {
+    cutCount++;
+    return onCut();
+  }
+  inProgress.add(key);
+  try {
+    return run();
+  } finally {
+    inProgress.delete(key);
+  }
+};
 
 /**
  * Statistics format their result for the column footer ("12.5", "50.00%",
@@ -127,13 +152,14 @@ const toNumber = (formatted: string): number | undefined => {
 };
 
 /**
- * Reads `propertyId` of linked rows as the target table shows them. Nested
- * rollups are evaluated here so they share the walk; everything else,
- * including titles and other derived values, comes from the data source.
- * Everything that does not depend on the row is looked up once.
+ * Reads `propertyId` of rows of `db` as its table shows them, as the JSON
+ * value filters and statistics work on. Nested rollups are evaluated here so
+ * they share the walk; everything else, including titles and other derived
+ * values, comes from the data source. Everything that does not depend on the
+ * row is looked up once. `cut` tells that a cycle or the depth cap cut the
+ * value short.
  */
-const jsonReader = (
-  dataSource: DataSource,
+export const linkedValueReader = (
   db: DatabaseBlockModel,
   propertyId: string,
   walk: RollupWalk
@@ -141,6 +167,7 @@ const jsonReader = (
   if (getColumn(db, propertyId)?.type === ROLLUP_TYPE) {
     return rowId => evaluate(db, rowId, propertyId, walk);
   }
+  const dataSource = walk.dataSourceOf(db);
   const type = dataSource.propertyTypeGet(propertyId);
   const toJson = type
     ? dataSource.propertyMetaGet(type)?.config.rawValue.toJson
@@ -174,7 +201,7 @@ const aggregate = (
   const meta = type ? dataSource.propertyMetaGet(type) : undefined;
   if (!impl || !meta) return { value: undefined, cut: false };
 
-  const read = jsonReader(dataSource, db, data.targetPropertyId, walk);
+  const read = linkedValueReader(db, data.targetPropertyId, walk);
   let cut = false;
   const values = rowIds.map(id => {
     const result = read(id);
@@ -190,11 +217,7 @@ const evaluate = (
   propertyId: string,
   walk: RollupWalk
 ): Evaluated => {
-  const key = `${db.store.id}:${db.id}:${rowId}:${propertyId}`;
-  if (inProgress.has(key) || inProgress.size > MAX_RELATION_DEPTH) {
-    cutCount++;
-    return { value: undefined, cut: true };
-  }
+  const key = derivedValueKey(db, rowId, propertyId);
   // Rows reached along several paths, such as a task shared by two projects
   // of the same team, are worked out once per walk instead of once per path.
   if (walk.memo.has(key)) return { value: walk.memo.get(key), cut: false };
@@ -205,14 +228,15 @@ const evaluate = (
     resolveLinkedRows(db, rowId, data.relationPropertyId);
   if (!data || !linked) return { value: undefined, cut: false };
 
-  inProgress.add(key);
-  try {
-    const result = aggregate(linked.target, linked.rowIds, data, walk);
-    if (!result.cut) walk.memo.set(key, result.value);
-    return result;
-  } finally {
-    inProgress.delete(key);
-  }
+  return withCycleGuard(
+    key,
+    () => ({ value: undefined, cut: true }),
+    () => {
+      const result = aggregate(linked.target, linked.rowIds, data, walk);
+      if (!result.cut) walk.memo.set(key, result.value);
+      return result;
+    }
+  );
 };
 
 /**

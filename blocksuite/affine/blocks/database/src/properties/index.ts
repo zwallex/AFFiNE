@@ -37,7 +37,10 @@ export {
   findReverseProperty,
   resolveLinkedRows,
 } from './relation/resolve.js';
-export * from './relation-filter/compute.js';
+export {
+  computeRelationFilter,
+  relationFilterFunctions,
+} from './relation-filter/compute.js';
 export {
   computeRollup,
   createRollupWalk,

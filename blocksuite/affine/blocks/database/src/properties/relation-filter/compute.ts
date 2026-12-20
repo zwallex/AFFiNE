@@ -1,55 +1,86 @@
 import type { DatabaseBlockModel } from '@blocksuite/affine-model';
+import {
+  type DataSource,
+  evalFilter,
+  type FilterConfig,
+  filterMatcher,
+  type SingleFilter,
+  t,
+  type TypeInstance,
+} from '@blocksuite/data-view';
 
 import type { DataSourceOf } from '../../context/database-model.js';
-import { getCell } from '../../utils/block-utils.js';
 import { getColumn } from '../../utils/database-lookup.js';
-import { REVERSE_RELATION_TYPE } from '../relation/data.js';
 import { resolveLinkedRows } from '../relation/resolve.js';
 import {
-  computeRollup,
   createRollupWalk,
-  ROLLUP_TYPE,
-  type RollupWalk,
+  derivedValueKey,
+  linkedValueReader,
+  withCycleGuard,
 } from '../rollup/compute.js';
-import type { RelationFilterPropertyData } from './define.js';
-
-const toNumber = (value: unknown): number | undefined => {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'boolean') return value ? 1 : 0;
-  return undefined;
-};
-
-const isEmptyValue = (value: unknown): boolean =>
-  value == null ||
-  value === '' ||
-  value === false ||
-  (Array.isArray(value) && value.length === 0);
+import { relationFilterDataSchema } from './define.js';
 
 /**
- * Reads a property of a linked row, resolving it first when it is derived.
- * A filter may therefore test a rollup -- "goals that reached 100%".
+ * Conditions stored by earlier versions of the filtered relation, by the view
+ * filter that replaces each, so existing columns keep their rows without a
+ * migration. "checked" now accepts any truthy value, as a view filter does.
  */
-const readValue = (
-  db: DatabaseBlockModel,
-  rowId: string,
-  propertyId: string,
-  walk: RollupWalk
-): unknown => {
-  const column = getColumn(db, propertyId);
-  if (!column) return undefined;
-  if (column.type === ROLLUP_TYPE) {
-    return computeRollup(db, rowId, propertyId, walk);
-  }
-  if (column.type === REVERSE_RELATION_TYPE) {
-    return resolveLinkedRows(db, rowId, propertyId)?.rowIds ?? [];
-  }
-  return getCell(db, rowId, propertyId)?.value;
+const LEGACY_CONDITIONS: Record<string, string> = {
+  checked: 'isChecked',
+  unchecked: 'isUnchecked',
+  notEmpty: 'isNotEmpty',
+  empty: 'isEmpty',
+  gte: 'greatThanOrEqual',
+  lt: 'lessThan',
 };
 
 /**
- * The linked rows of filtered relation `propertyId` on `rowId` that meet its
- * condition. `dataSourceOf` reaches the databases that rollups on the linked
- * rows read.
+ * Earlier versions counted an unchecked checkbox as empty, where a view
+ * filter counts it as a value; on a checkbox these keep their old rows.
+ */
+const LEGACY_CHECKBOX_CONDITIONS: Record<string, string> = {
+  notEmpty: 'isChecked',
+  empty: 'isUnchecked',
+};
+
+/**
+ * The view filter function a filtered relation's `condition` stands for when
+ * it tests a property of `dataType`.
+ */
+export const relationFilterName = (
+  condition: string | undefined,
+  dataType: TypeInstance | undefined
+): string | undefined => {
+  if (!condition) return undefined;
+  const checkbox = dataType && t.boolean.is(dataType);
+  return (
+    (checkbox ? LEGACY_CHECKBOX_CONDITIONS[condition] : undefined) ??
+    LEGACY_CONDITIONS[condition] ??
+    condition
+  );
+};
+
+/**
+ * The view filters a filtered relation can apply to `targetPropertyId` of
+ * `target`: those a view filter offers for that property, limited to the
+ * ones whose argument, if any, is the number kept in `threshold`.
+ */
+export const relationFilterFunctions = (
+  target: DataSource | undefined,
+  targetPropertyId: string | undefined
+): FilterConfig[] => {
+  const dataType =
+    targetPropertyId && target?.propertyDataTypeGet(targetPropertyId);
+  if (!dataType) return [];
+  return filterMatcher
+    .filterListBySelfType(dataType)
+    .filter(f => f.args.length <= 1 && f.args.every(arg => t.number.is(arg)));
+};
+
+/**
+ * The linked rows of filtered relation `propertyId` on `rowId` that pass its
+ * view filter, tested on the values the linked table shows. `dataSourceOf`
+ * reaches that table, and the tables any rollups on the linked rows read.
  */
 export const computeRelationFilter = (
   db: DatabaseBlockModel,
@@ -57,41 +88,49 @@ export const computeRelationFilter = (
   propertyId: string,
   dataSourceOf: DataSourceOf
 ): string[] => {
-  const column = getColumn(db, propertyId);
-  if (!column) return [];
-  const { relationPropertyId, targetPropertyId, condition, threshold } =
-    column.data as Partial<RelationFilterPropertyData>;
-  if (!relationPropertyId || !condition) return [];
-
-  const linked = resolveLinkedRows(db, rowId, relationPropertyId);
-  if (!linked) return [];
+  const data = relationFilterDataSchema.safeParse(
+    getColumn(db, propertyId)?.data
+  ).data;
+  const linked =
+    data?.relationPropertyId &&
+    resolveLinkedRows(db, rowId, data.relationPropertyId);
+  if (!data || !linked) return [];
   const { target, rowIds } = linked;
+  const { targetPropertyId, threshold } = data;
   if (!targetPropertyId) return [...rowIds];
 
-  // One walk for every row tested, so rows the rollups share are worked out
-  // once rather than once per row.
-  const walk = createRollupWalk(dataSourceOf);
-  return rowIds.filter(id => {
-    const value = readValue(target, id, targetPropertyId, walk);
-    switch (condition) {
-      case 'checked':
-        return value === true || value === 1;
-      case 'unchecked':
-        return !(value === true || value === 1);
-      case 'notEmpty':
-        return !isEmptyValue(value);
-      case 'empty':
-        return isEmptyValue(value);
-      case 'gte': {
-        const n = toNumber(value);
-        return n !== undefined && n >= (threshold ?? 0);
-      }
-      case 'lt': {
-        const n = toNumber(value);
-        return n !== undefined && n < (threshold ?? 0);
-      }
-      default:
-        return true;
+  // Only a filter that applies to the property as it is typed now: one kept
+  // from before the property was retyped would compare unrelated values.
+  const targetSource = dataSourceOf(target);
+  const name = relationFilterName(
+    data.condition,
+    targetSource.propertyDataTypeGet(targetPropertyId)
+  );
+  const fn = relationFilterFunctions(targetSource, targetPropertyId).find(
+    f => f.name === name
+  );
+  if (!fn) return [];
+  const filter: SingleFilter = {
+    type: 'filter',
+    left: { type: 'ref', name: targetPropertyId },
+    function: fn.name,
+    args: fn.args.map(() => ({ type: 'literal', value: threshold })),
+  };
+  // One walk for every row tested, so rollups the rows share are worked out
+  // once rather than once per row. A filtered relation can test another one,
+  // so a chain of them that comes back here is cut short.
+  return withCycleGuard(
+    derivedValueKey(db, rowId, propertyId),
+    () => [],
+    () => {
+      const read = linkedValueReader(
+        target,
+        targetPropertyId,
+        createRollupWalk(dataSourceOf)
+      );
+      return rowIds.filter(id =>
+        evalFilter(filter, { [targetPropertyId]: read(id).value })
+      );
     }
-  });
+  );
 };
