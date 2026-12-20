@@ -1,10 +1,10 @@
 import type { DatabaseBlockModel } from '@blocksuite/affine-model';
 import type { Store } from '@blocksuite/store';
 
-import { getCell } from './block-utils.js';
-
+/** Flavour of the database block. */
 export const DATABASE_FLAVOUR = 'affine:database';
 
+/** Every database block of the doc. */
 export const getDatabases = (store: Store): DatabaseBlockModel[] =>
   store.getModelsByFlavour(DATABASE_FLAVOUR) as DatabaseBlockModel[];
 
@@ -19,18 +19,6 @@ export const getDatabase = (
   return block.model as DatabaseBlockModel;
 };
 
-export const findDatabaseContainingRow = (
-  store: Store,
-  rowId: string
-): DatabaseBlockModel | undefined =>
-  getDatabases(store).find(db => db.children.some(row => row.id === rowId));
-
+/** A column of `db` by id. */
 export const getColumn = (db: DatabaseBlockModel, propertyId: string) =>
   db.props.columns$.value.find(column => column.id === propertyId);
-
-/** The plain stored value of a cell, straight off the `cells$` signal. */
-export const readStoredCell = (
-  db: DatabaseBlockModel,
-  rowId: string,
-  propertyId: string
-): unknown => getCell(db, rowId, propertyId)?.value;

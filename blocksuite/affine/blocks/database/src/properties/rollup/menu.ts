@@ -18,13 +18,13 @@ export const rollupMenuItems = (
 ): MenuConfig[] => {
   const ctx = relationMenuContext(property);
   if (!ctx || property.readonly$.value) return [];
-  const { store, db, t } = ctx;
+  const { db, t } = ctx;
   const data = property.data$.value;
   const notSetText = t('com.affine.database.relation.linked-database.not-set');
   const untitled = t('com.affine.database.relation.untitled');
   const update = (patch: Partial<RollupPropertyData>) =>
     property.dataUpdate(current => ({ ...current, ...patch }));
-  const target = linkedDatabaseOf(store, db, data.relationPropertyId);
+  const target = linkedDatabaseOf(db, data.relationPropertyId);
 
   return [
     choiceSubMenu({
@@ -39,7 +39,7 @@ export const rollupMenuItems = (
       onSelect: id => {
         // The rolled-up property belongs to the old relation's database. If
         // the new one lands somewhere without it, it would quietly read 0.
-        const next = linkedDatabaseOf(store, db, id);
+        const next = linkedDatabaseOf(db, id);
         const keep = next?.props.columns$.value.some(
           c => c.id === data.targetPropertyId
         );

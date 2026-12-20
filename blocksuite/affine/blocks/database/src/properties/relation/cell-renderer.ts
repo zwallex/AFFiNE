@@ -7,15 +7,12 @@ import {
 import { CheckBoxCheckSolidIcon, CheckBoxUnIcon } from '@blocksuite/icons/lit';
 import type { EditorHost } from '@blocksuite/std';
 import type { BlockModel } from '@blocksuite/store';
-import { computed, type ReadonlySignal } from '@preact/signals-core';
+import { computed } from '@preact/signals-core';
 import { html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 
+import { DatabaseBlockModelKey } from '../../context/database-model.js';
 import { EditorHostKey } from '../../context/host-context.js';
-import {
-  findDatabaseContainingRow,
-  getDatabase,
-} from '../../utils/database-lookup.js';
 import {
   relationCellStyle,
   relationChipIconStyle,
@@ -29,16 +26,16 @@ import {
   renderRelationChip,
   toRelationRow,
 } from './chips.js';
+import type {
+  RelationPropertyData,
+  ReverseRelationPropertyData,
+} from './data.js';
 import { relationPropertyModelConfig } from './define.js';
 import { toggleReverseLink } from './edit.js';
 import { relationT } from './i18n.js';
+import { rowById } from './links.js';
 import { relationMenuItems } from './menu.js';
-import {
-  findOrphanIds,
-  type RelationPropertyData,
-  resolveLinkedRows,
-  type ReverseRelationPropertyData,
-} from './resolve.js';
+import { resolveLinkedRows } from './resolve.js';
 import { reverseRelationPropertyModelConfig } from './reverse-define.js';
 
 /**
@@ -57,39 +54,28 @@ abstract class RelationCellBase<
   }
 
   /** The database this cell's own row lives in. */
-  protected readonly ownDatabase$ = computed(() => {
-    const store = this.std?.store;
-    if (!store) return undefined;
-    return findDatabaseContainingRow(store, this.cell.row.rowId);
-  });
+  protected get ownDatabase(): DatabaseBlockModel | undefined {
+    return this.view.serviceGet(DatabaseBlockModelKey) ?? undefined;
+  }
 
   /** The rows this cell links to, in either direction. */
   protected readonly linked$ = computed(() => {
-    const store = this.std?.store;
-    const own = this.ownDatabase$.value;
-    if (!store || !own) return undefined;
-    return resolveLinkedRows(
-      store,
-      own,
-      this.cell.row.rowId,
-      this.cell.propertyId
-    );
+    const own = this.ownDatabase;
+    if (!own) return undefined;
+    return resolveLinkedRows(own, this.cell.row.rowId, this.cell.propertyId);
   });
 
   protected readonly linkedRows$ = computed<RelationRow[]>(() => {
     const linked = this.linked$.value;
     if (!linked) return [];
-    const byId = new Map(linked.target.children.map(row => [row.id, row]));
     return linked.rowIds
-      .map(id => byId.get(id))
+      .map(id => rowById(linked.target, id))
       .filter((model): model is BlockModel => model != null)
       .map(model => toRelationRow(linked.target, model));
   });
 
-  /** The database whose rows the picker lists. */
-  protected abstract readonly pickFrom$: ReadonlySignal<
-    DatabaseBlockModel | undefined
-  >;
+  /** The database whose rows the picker lists: the other side of the link. */
+  protected readonly pickFrom$ = computed(() => this.linked$.value?.target);
 
   /** Rows the picker lists, every row of the other database. */
   protected readonly pickerRows$ = computed<RelationRow[]>(() => {
@@ -143,20 +129,23 @@ abstract class RelationCellBase<
           : repeat(
               rows,
               row => row.id,
-              row => html`<div
+              row => html`<button
+                type="button"
                 class="${relationPickerRowStyle}"
+                role="checkbox"
+                aria-checked="${selected.has(row.id)}"
                 @click="${this.onToggle(row.id)}"
               >
                 <span class="${relationPickerCheckStyle}"
                   >${
                     selected.has(row.id)
-                      ? CheckBoxCheckSolidIcon({ style: 'color:#1E96EB' })
+                      ? CheckBoxCheckSolidIcon()
                       : CheckBoxUnIcon()
                   }</span
                 >
                 <span class="${relationChipIconStyle}">${row.icon}</span>
                 <span>${row.title || untitled}</span>
-              </div>`
+              </button>`
             )
       }
     </div>`;
@@ -170,27 +159,14 @@ abstract class RelationCellBase<
 }
 
 export class RelationCell extends RelationCellBase<RelationPropertyData> {
-  protected readonly pickFrom$ = computed(() => {
-    const store = this.std?.store;
-    if (!store) return undefined;
-    return getDatabase(store, this.property.data$.value?.targetDatabaseId);
-  });
-
   protected toggleRow(rowId: string) {
-    const store = this.std?.store;
-    const own = this.ownDatabase$.value;
-    const current = this.value$.value ?? [];
-    // Writing is the natural moment to drop ids whose row was deleted, so a
-    // cell never accumulates references to rows that no longer exist.
-    const orphans =
-      store && own
-        ? new Set(
-            findOrphanIds(store, own, this.cell.row.rowId, this.cell.propertyId)
-          )
-        : new Set<string>();
-    const kept = current.filter(id => !orphans.has(id));
+    // The resolved ids hold only rows that still exist, so writing them back
+    // also drops links to deleted rows.
+    const current = this.linked$.value?.rowIds ?? [];
     this.valueSetImmediate(
-      kept.includes(rowId) ? kept.filter(id => id !== rowId) : [...kept, rowId]
+      current.includes(rowId)
+        ? current.filter(id => id !== rowId)
+        : [...current, rowId]
     );
   }
 }
@@ -200,14 +176,11 @@ export class RelationCell extends RelationCellBase<RelationPropertyData> {
  * so a toggle here rewrites the matching source cell instead.
  */
 export class ReverseRelationCell extends RelationCellBase<ReverseRelationPropertyData> {
-  protected readonly pickFrom$ = computed(() => this.linked$.value?.target);
-
   protected toggleRow(sourceRowId: string) {
-    const store = this.std?.store;
-    const own = this.ownDatabase$.value;
-    if (!store || !own) return;
+    const own = this.ownDatabase;
+    if (!own) return;
     toggleReverseLink(
-      store,
+      own.store,
       own,
       this.cell.propertyId,
       this.cell.row.rowId,

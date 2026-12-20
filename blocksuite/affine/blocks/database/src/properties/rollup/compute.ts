@@ -3,11 +3,8 @@ import type { Store } from '@blocksuite/store';
 
 import { getCell } from '../../utils/block-utils.js';
 import { getColumn } from '../../utils/database-lookup.js';
-import {
-  MAX_RELATION_DEPTH,
-  resolveLinkedRows,
-  REVERSE_RELATION_TYPE,
-} from '../relation/resolve.js';
+import { REVERSE_RELATION_TYPE } from '../relation/data.js';
+import { MAX_RELATION_DEPTH, resolveLinkedRows } from '../relation/resolve.js';
 
 /**
  * The property type string. Kept here rather than in `define.ts` so that
@@ -90,7 +87,7 @@ const readValue = (
   }
   if (column.type === REVERSE_RELATION_TYPE) {
     return {
-      value: resolveLinkedRows(store, db, rowId, propertyId)?.rowIds ?? [],
+      value: [...(resolveLinkedRows(db, rowId, propertyId)?.rowIds ?? [])],
       cut: false,
     };
   }
@@ -122,7 +119,7 @@ const evaluate = (
     column.data as Partial<RollupPropertyData>;
   if (!relationPropertyId || !calc) return { value: undefined, cut: false };
 
-  const linked = resolveLinkedRows(store, db, rowId, relationPropertyId);
+  const linked = resolveLinkedRows(db, rowId, relationPropertyId);
   let result: Evaluated;
   if (!linked) {
     result = { value: undefined, cut: false };

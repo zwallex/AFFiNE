@@ -10,6 +10,7 @@ import {
   relationChipStyle,
   relationChipTitleStyle,
 } from './cell-renderer-css.js';
+import { rowTitle } from './links.js';
 
 export type RelationRow = {
   id: string;
@@ -30,13 +31,7 @@ export const toRelationRow = (
   const rendered = renderIconValue(own);
   return {
     id: model.id,
-    // `deltas$` is a signal, so a title edited in the target database
-    // re-renders this chip without any wiring of our own.
-    title:
-      model.text?.deltas$.value
-        .map(delta => delta.insert)
-        .join('')
-        .trim() ?? '',
+    title: rowTitle(model),
     icon: rendered ?? getIcon(model as Parameters<typeof getIcon>[0]),
   };
 };

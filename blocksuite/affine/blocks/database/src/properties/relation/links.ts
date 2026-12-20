@@ -1,0 +1,190 @@
+import type { DatabaseBlockModel } from '@blocksuite/affine-model';
+import type { DataSource } from '@blocksuite/data-view';
+import type { BlockModel } from '@blocksuite/store';
+import { computed, type ReadonlySignal } from '@preact/signals-core';
+
+import { DatabaseBlockModelKey } from '../../context/database-model.js';
+import { getCell } from '../../utils/block-utils.js';
+import { getColumn, getDatabase } from '../../utils/database-lookup.js';
+import { parseLinkIds, relationTargetId } from './data.js';
+
+/** All links of one relation property, indexed in both directions. */
+export type RelationLinks = {
+  /** The database the relation points at. */
+  target: DatabaseBlockModel;
+  /** Per source row: the target rows it links to that still exist. */
+  forward: ReadonlyMap<string, readonly string[]>;
+  /** Per target row: the source rows linking to it, in source row order. */
+  backward: ReadonlyMap<string, readonly string[]>;
+};
+
+const buildLinks = (
+  db: DatabaseBlockModel,
+  propertyId: string
+): RelationLinks | undefined => {
+  const target = getDatabase(
+    db.store,
+    relationTargetId(getColumn(db, propertyId))
+  );
+  if (!target) return undefined;
+  const live = new Set(target.children.map(row => row.id));
+  const forward = new Map<string, string[]>();
+  const backward = new Map<string, string[]>();
+  for (const row of db.children) {
+    const ids = [
+      ...new Set(parseLinkIds(getCell(db, row.id, propertyId)?.value)),
+    ].filter(id => live.has(id));
+    forward.set(row.id, ids);
+    for (const id of ids) {
+      const sources = backward.get(id);
+      if (sources) sources.push(row.id);
+      else backward.set(id, [row.id]);
+    }
+  }
+  return { target, forward, backward };
+};
+
+// Memo tables: the signals are created on first use (possibly while another
+// computed is being evaluated) and live as long as their database model.
+const cache = new WeakMap<
+  DatabaseBlockModel,
+  Map<string, ReadonlySignal<RelationLinks | undefined>>
+>();
+
+/**
+ * The links of a relation property as a signal. It is built once per change
+ * of the source cells, the source rows, the target rows or the column, in
+ * time linear in rows plus links, and shared by every cell that reads it, so
+ * rendering a table never scans the other database per cell. `undefined`
+ * when the property is not a relation or its target does not exist.
+ */
+export const relationLinks$ = (
+  db: DatabaseBlockModel,
+  propertyId: string
+): ReadonlySignal<RelationLinks | undefined> => {
+  let byProperty = cache.get(db);
+  if (!byProperty) {
+    byProperty = new Map();
+    cache.set(db, byProperty);
+  }
+  let links = byProperty.get(propertyId);
+  if (!links) {
+    links = computed(() => buildLinks(db, propertyId));
+    byProperty.set(propertyId, links);
+  }
+  return links;
+};
+
+/**
+ * The plain-text title of a row, read through its `deltas$` signal so that
+ * anything derived from it follows edits of the title.
+ */
+export const rowTitle = (row: BlockModel): string =>
+  row.text?.deltas$.value
+    .map(delta => delta.insert)
+    .join('')
+    .trim() ?? '';
+
+/** A row of `db` by id, or `undefined` if it is not (or no longer) a row. */
+export const rowById = (
+  db: DatabaseBlockModel,
+  rowId: string
+): BlockModel | undefined => {
+  const index = db.childMap.value.get(rowId);
+  if (index === undefined) return undefined;
+  const row = db.children[index];
+  // `children` skips rows whose block is not loaded yet, which shifts the
+  // indexes of `childMap`; only then fall back to a search.
+  return row?.id === rowId
+    ? row
+    : db.children.find(child => child.id === rowId);
+};
+
+/** Row titles of one database that name exactly one row each. */
+type RowNames = {
+  /** Per row id: its title, when that title alone identifies the row. */
+  nameOf: ReadonlyMap<string, string>;
+  /** Per unique title: the row it names. */
+  rowOf: ReadonlyMap<string, string>;
+};
+
+const namesCache = new WeakMap<DatabaseBlockModel, ReadonlySignal<RowNames>>();
+
+/**
+ * A title can stand for a row in text only if it is non-empty, unique in its
+ * database, free of the `,` that separates names and not itself a row id. Built once per change of
+ * the rows or their titles, so converting many cells stays linear.
+ */
+const rowNames$ = (db: DatabaseBlockModel): ReadonlySignal<RowNames> => {
+  let names = namesCache.get(db);
+  if (!names) {
+    names = computed(() => {
+      const idsByTitle = new Map<string, string[]>();
+      for (const row of db.children) {
+        const title = rowTitle(row);
+        if (!title || title.includes(',') || db.childMap.value.has(title)) {
+          continue;
+        }
+        idsByTitle.set(title, [...(idsByTitle.get(title) ?? []), row.id]);
+      }
+      const nameOf = new Map<string, string>();
+      const rowOf = new Map<string, string>();
+      for (const [title, [id, ...others]] of idsByTitle) {
+        if (!id || others.length > 0) continue;
+        nameOf.set(id, title);
+        rowOf.set(title, id);
+      }
+      return { nameOf, rowOf };
+    });
+    namesCache.set(db, names);
+  }
+  return names;
+};
+
+/**
+ * How linked rows read as text (copy, export, filters): each row by its
+ * title, or by its id where the title would not lead back to it (empty,
+ * shared with another row, or containing `,`). Rows that are gone and
+ * repeated ids are left out, matching what the cell shows. The result maps
+ * back to the same rows through `rowIdsFromNames`.
+ */
+export const rowNames = (
+  db: DatabaseBlockModel,
+  rowIds: readonly string[]
+): string[] => {
+  const { nameOf } = rowNames$(db).value;
+  return [...new Set(rowIds)]
+    .filter(id => db.childMap.value.has(id))
+    .map(id => nameOf.get(id) ?? id);
+};
+
+/**
+ * Maps names back to rows of `db`: each name is a row id or a title that
+ * names exactly one row. Names that match no row are dropped rather than
+ * stored as ids of rows that do not exist.
+ */
+export const rowIdsFromNames = (
+  db: DatabaseBlockModel,
+  names: readonly string[]
+): string[] => {
+  const { rowOf } = rowNames$(db).value;
+  const result = new Set<string>();
+  for (const name of names) {
+    const token = name.trim();
+    const id = db.childMap.value.has(token) ? token : rowOf.get(token);
+    if (id) result.add(id);
+  }
+  return [...result];
+};
+
+/**
+ * A database of the data source's doc by id. Value conversions only get the
+ * data source, so this is how they reach the rows a value refers to.
+ */
+export const databaseInDoc = (
+  dataSource: DataSource | undefined,
+  databaseId: string
+): DatabaseBlockModel | undefined => {
+  const store = dataSource?.serviceGet(DatabaseBlockModelKey)?.store;
+  return store && getDatabase(store, databaseId);
+};

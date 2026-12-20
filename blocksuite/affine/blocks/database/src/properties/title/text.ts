@@ -15,10 +15,10 @@ import { property } from 'lit/decorators.js';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { html } from 'lit/static-html.js';
 
+import { DatabaseBlockModelKey } from '../../context/database-model.js';
 import { EditorHostKey } from '../../context/host-context.js';
 import type { DatabaseBlockComponent } from '../../database-block.js';
 import { addProperty } from '../../utils/block-utils.js';
-import { findDatabaseContainingRow } from '../../utils/database-lookup.js';
 import { getSingleDocIdFromText } from '../../utils/title-doc.js';
 import { openIconPicker } from '../icon/open-picker.js';
 import { analyzeTextForUrlPaste, insertUrlTextSegments } from '../paste-url.js';
@@ -305,10 +305,8 @@ export class HeaderAreaTextCell extends BaseCellRenderer<Text, string> {
       return;
     }
     const std = this.view.serviceGet(EditorHostKey)?.std;
-    const store = std?.store;
-    if (!store) return;
-    const db = findDatabaseContainingRow(store, this.cell.rowId);
-    if (!db) return;
+    const db = this.view.serviceGet(DatabaseBlockModelKey);
+    if (!std || !db) return;
 
     const close = openIconPicker(
       std,

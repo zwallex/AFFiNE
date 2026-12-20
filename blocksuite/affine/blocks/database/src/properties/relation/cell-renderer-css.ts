@@ -65,6 +65,10 @@ export const relationPickerStyle = css({
 
 export const relationPickerRowStyle = css({
   display: 'flex',
+  border: 'none',
+  background: 'none',
+  font: 'inherit',
+  color: 'inherit',
   alignItems: 'center',
   justifyContent: 'flex-start',
   width: '100%',
@@ -73,7 +77,7 @@ export const relationPickerRowStyle = css({
   padding: '2px 4px',
   borderRadius: '4px',
   cursor: 'pointer',
-  ':hover': {
+  '&:hover, &:focus-visible': {
     backgroundColor: cssVarV2('layer/background/hoverOverlay'),
   },
 });
@@ -84,4 +88,17 @@ export const relationPickerCheckStyle = css({
   flexShrink: 0,
   fontSize: '16px',
   color: cssVarV2('icon/primary'),
+  '[aria-checked="true"] > &': {
+    color: cssVarV2('icon/activated'),
+  },
+});
+
+/** The current choice shown beside a setting in the property menu. */
+export const relationMenuPostfixStyle = css({
+  maxWidth: '140px',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  fontSize: '14px',
+  color: cssVarV2('text/secondary'),
 });

@@ -9,8 +9,8 @@ import { computed } from '@preact/signals-core';
 import { nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 
+import { DatabaseBlockModelKey } from '../../context/database-model.js';
 import { EditorHostKey } from '../../context/host-context.js';
-import { findDatabaseContainingRow } from '../../utils/database-lookup.js';
 import { relationCellStyle } from '../relation/cell-renderer-css.js';
 import {
   type RelationRow,
@@ -18,6 +18,7 @@ import {
   toRelationRow,
 } from '../relation/chips.js';
 import { relationT } from '../relation/i18n.js';
+import { rowById } from '../relation/links.js';
 import { linkedDatabaseOf } from '../relation/menu-utils.js';
 import {
   type RelationFilterPropertyData,
@@ -36,24 +37,17 @@ export class RelationFilterCell extends BaseCellRenderer<
   }
 
   private readonly target$ = computed(() => {
-    const store = this.std?.store;
-    if (!store) return undefined;
-    const own = findDatabaseContainingRow(store, this.cell.row.rowId);
+    const own = this.view.serviceGet(DatabaseBlockModelKey);
     if (!own) return undefined;
-    return linkedDatabaseOf(
-      store,
-      own,
-      this.property.data$.value?.relationPropertyId
-    );
+    return linkedDatabaseOf(own, this.property.data$.value?.relationPropertyId);
   });
 
   private readonly rows$ = computed<RelationRow[]>(() => {
     const target = this.target$.value;
     const ids = this.value$.value ?? [];
     if (!target || ids.length === 0) return [];
-    const byId = new Map(target.children.map(row => [row.id, row]));
     return ids
-      .map(id => byId.get(id))
+      .map(id => rowById(target, id))
       .filter((model): model is BlockModel => model != null)
       .map(model => toRelationRow(target, model));
   });

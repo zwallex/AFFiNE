@@ -3,6 +3,7 @@ import type { Store } from '@blocksuite/store';
 
 import {
   addProperty,
+  getCell,
   updateCells,
   updateProperty,
 } from '../../utils/block-utils.js';
@@ -10,15 +11,18 @@ import {
   getColumn,
   getDatabase,
   getDatabases,
-  readStoredCell,
 } from '../../utils/database-lookup.js';
 import {
-  ensureReverseProperty,
-  RELATION_TYPE,
-  type RelationPropertyData,
-  removeReverseProperty,
-  REVERSE_RELATION_TYPE,
+  parseLinkIds,
+  relationTargetId,
   type ReverseRelationPropertyData,
+  reverseRelationSource,
+} from './data.js';
+import { relationLinks$ } from './links.js';
+import {
+  ensureReverseProperty,
+  findReverseProperty,
+  removeReverseProperty,
 } from './resolve.js';
 import { reverseRelationPropertyModelConfig } from './reverse-define.js';
 
@@ -28,20 +32,8 @@ import { reverseRelationPropertyModelConfig } from './reverse-define.js';
  * back everything it changed.
  */
 
-const storedIds = (
-  db: DatabaseBlockModel,
-  rowId: string,
-  propertyId: string
-): string[] => {
-  const value = readStoredCell(db, rowId, propertyId);
-  return Array.isArray(value) ? (value as string[]) : [];
-};
-
-const targetIdOf = (db: DatabaseBlockModel, propertyId: string) => {
-  const column = getColumn(db, propertyId);
-  if (column?.type !== RELATION_TYPE) return undefined;
-  return (column.data as Partial<RelationPropertyData>).targetDatabaseId || '';
-};
+const targetIdOf = (db: DatabaseBlockModel, propertyId: string) =>
+  relationTargetId(getColumn(db, propertyId));
 
 const addReverseColumn = (
   db: DatabaseBlockModel,
@@ -77,28 +69,12 @@ export const relationCandidates = (
 export const countRelationLinks = (
   db: DatabaseBlockModel,
   propertyId: string
-): number =>
-  db.children.reduce(
-    (sum, row) => sum + storedIds(db, row.id, propertyId).length,
-    0
-  );
-
-/** The reverse property paired with a relation, and the database it is on. */
-export const findReverseProperty = (
-  store: Store,
-  db: DatabaseBlockModel,
-  propertyId: string
-) => {
-  const target = getDatabase(store, targetIdOf(db, propertyId));
-  if (!target) return undefined;
-  const column = target.props.columns$.value.find(c => {
-    if (c.type !== REVERSE_RELATION_TYPE) return false;
-    const data = c.data as Partial<ReverseRelationPropertyData>;
-    return (
-      data.sourceDatabaseId === db.id && data.sourcePropertyId === propertyId
-    );
-  });
-  return column ? { db: target, column } : undefined;
+): number => {
+  const links = relationLinks$(db, propertyId).value;
+  if (!links) return 0;
+  let count = 0;
+  for (const ids of links.forward.values()) count += ids.length;
+  return count;
 };
 
 /**
@@ -116,7 +92,7 @@ export const retargetRelation = (
   const previousId = targetIdOf(db, propertyId);
   if (previousId === undefined || previousId === targetDatabaseId) return;
   const previous = getDatabase(store, previousId);
-  const twoWay = !previous || !!findReverseProperty(store, db, propertyId);
+  const twoWay = !previous || !!findReverseProperty(db, propertyId);
 
   store.captureSync();
   store.transact(() => {
@@ -126,7 +102,9 @@ export const retargetRelation = (
 
     const stale = Object.fromEntries(
       db.children
-        .filter(row => storedIds(db, row.id, propertyId).length > 0)
+        .filter(
+          row => parseLinkIds(getCell(db, row.id, propertyId)?.value).length > 0
+        )
         .map(row => [row.id, []])
     );
     updateCells(db, propertyId, stale);
@@ -167,19 +145,18 @@ export const setReverseLinks = (
   targetRowId: string,
   nextSourceRowIds: string[]
 ): void => {
-  const target = getDatabase(store, targetIdOf(source, sourcePropertyId));
-  if (!target) return;
-  const live = new Set(target.children.map(row => row.id));
+  const links = relationLinks$(source, sourcePropertyId).value;
+  if (!links) return;
   const next = new Set(nextSourceRowIds);
 
   const changes: Record<string, string[]> = {};
   for (const row of source.children) {
-    const ids = storedIds(source, row.id, sourcePropertyId);
+    // The index only holds live ids, so writing drops deleted rows as well.
+    const ids = links.forward.get(row.id) ?? [];
     const has = ids.includes(targetRowId);
     const wants = next.has(row.id);
     if (has === wants) continue;
-    // Writing is the moment to drop ids whose row was deleted.
-    const kept = ids.filter(id => id !== targetRowId && live.has(id));
+    const kept = ids.filter(id => id !== targetRowId);
     changes[row.id] = wants ? [...kept, targetRowId] : kept;
   }
   if (Object.keys(changes).length === 0) return;
@@ -201,20 +178,16 @@ export const toggleReverseLink = (
   rowId: string,
   sourceRowId: string
 ): void => {
-  const column = getColumn(db, reversePropertyId);
-  if (column?.type !== REVERSE_RELATION_TYPE) return;
-  const data = column.data as Partial<ReverseRelationPropertyData>;
-  const source = getDatabase(store, data.sourceDatabaseId);
-  const sourcePropertyId = data.sourcePropertyId;
-  if (!source || !sourcePropertyId) return;
-  if (targetIdOf(source, sourcePropertyId) !== db.id) return;
-  const current = source.children
-    .filter(row => storedIds(source, row.id, sourcePropertyId).includes(rowId))
-    .map(row => row.id);
+  const pairing = reverseRelationSource(getColumn(db, reversePropertyId));
+  const source = getDatabase(store, pairing?.sourceDatabaseId);
+  if (!pairing || !source) return;
+  const links = relationLinks$(source, pairing.sourcePropertyId).value;
+  if (links?.target !== db) return;
+  const current = links.backward.get(rowId) ?? [];
   setReverseLinks(
     store,
     source,
-    sourcePropertyId,
+    pairing.sourcePropertyId,
     rowId,
     current.includes(sourceRowId)
       ? current.filter(id => id !== sourceRowId)

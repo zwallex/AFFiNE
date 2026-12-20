@@ -7,7 +7,6 @@ import type { Property } from '@blocksuite/data-view';
 
 import {
   countRelationLinks,
-  findReverseProperty,
   relationCandidates,
   retargetRelation,
   setRelationTwoWay,
@@ -17,6 +16,7 @@ import {
   type RelationMenuContext,
   relationMenuContext,
 } from './menu-utils.js';
+import { findReverseProperty } from './resolve.js';
 
 /** Asks before a retarget throws links away; nothing to ask without links. */
 const confirmRetarget = async (
@@ -74,7 +74,7 @@ export const relationMenuItems = (property: Property): MenuConfig[] => {
   ];
 
   if (target) {
-    const on = !!findReverseProperty(store, db, property.id);
+    const on = !!findReverseProperty(db, property.id);
     items.push(
       menu.toggleSwitch({
         name: t('com.affine.database.relation.show-on', {
@@ -88,7 +88,7 @@ export const relationMenuItems = (property: Property): MenuConfig[] => {
             store,
             db,
             property.id,
-            !findReverseProperty(store, db, property.id)
+            !findReverseProperty(db, property.id)
           ),
       })
     );
