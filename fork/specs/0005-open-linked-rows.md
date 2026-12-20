@@ -1,6 +1,6 @@
 # 0005: Open linked rows from relation chips
 
-Status: draft
+Status: implemented (agreed 2026-12-20)
 Stage: 2 (follow-up of 0003)
 
 ## Goal
@@ -26,13 +26,13 @@ So the feature is two small pieces: chips emit a block link to their row, and th
 
 ## Acceptance criteria
 
-- [ ] AC1: Given a relation cell whose linked row is in a database of the same doc, when the user clicks its chip, then the target database scrolls into view and the row's detail panel opens. The cell does not enter edit mode.
-- [ ] AC2: Given a relation cell whose linked row is in a database of another doc, when the user clicks its chip, then that doc opens in the active view, its database scrolls into view and the row's detail panel opens, also if the doc was not loaded before.
-- [ ] AC3: Given AC2, when the user Ctrl/Cmd-clicks the chip instead, then the doc opens in a new tab (app behaviour for block links), and the row opens there.
-- [ ] AC4: Reverse relation and filtered relation chips behave like AC1-AC3.
-- [ ] AC5: Given a linked row whose title links a doc, when its chip is clicked, then the doc peek with the row's properties opens, as clicking that row's expand icon does.
-- [ ] AC6: Chips are focusable buttons: Enter or Space on a focused chip does what a click does.
-- [ ] AC7: Given the flag `enable_database_relation` is off, block links to rows behave as upstream (the row link watcher does not listen to highlights). Chips of relations created earlier still work within the doc and open the row's doc otherwise.
+- [x] AC1: Given a relation cell whose linked row is in a database of the same doc, when the user clicks its chip, then the target database scrolls into view and the row's detail panel opens. The cell does not enter edit mode.
+- [x] AC2: Given a relation cell whose linked row is in a database of another doc, when the user clicks its chip, then that doc opens in the active view, its database scrolls into view and the row's detail panel opens, also if the doc was not loaded before.
+- [x] AC3: Given AC2, when the user Ctrl/Cmd-clicks the chip instead, then the doc opens in a new tab (app behaviour for block links), and the row opens there.
+- [x] AC4: Reverse relation and filtered relation chips behave like AC1-AC3.
+- [x] AC5: Given a linked row whose title links a doc, when its chip is clicked, then the doc peek with the row's properties opens, as clicking that row's expand icon does.
+- [x] AC6: Chips are focusable buttons: Enter or Space on a focused chip does what a click does.
+- [x] AC7: Given the flag `enable_database_relation` is off, block links to rows behave as upstream (the row link watcher does not listen to highlights). Chips of relations created earlier still work within the doc and open the row's doc otherwise.
 - [ ] AC8: Given a read-only doc, chips still navigate.
 
 ## Data model
