@@ -1,0 +1,147 @@
+name: Fork Image
+
+# Builds ghcr.io/<owner>/affine from fork/main: the upstream server image with
+# the fork's web and mobile frontends (see fork/deployment/Dockerfile).
+# Pull requests that touch the image build it without pushing.
+
+on:
+  pull_request:
+    branches:
+      - fork/main
+    paths:
+      - .github/workflows/fork-image.yml
+      - fork/deployment/**
+  push:
+    branches:
+      - fork/main
+  workflow_dispatch:
+    inputs:
+      base-image:
+        description: Upstream server image to build on
+        required: false
+        default: ghcr.io/toeverything/affine:canary
+
+concurrency:
+  group: fork-image-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  BASE_IMAGE: ${{ inputs.base-image || 'ghcr.io/toeverything/affine:canary' }}
+
+jobs:
+  resolve-base:
+    name: Resolve base image
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.base.outputs.image }}
+      version: ${{ steps.base.outputs.version }}
+    steps:
+      - name: Pin digest and read version
+        id: base
+        run: |
+          docker pull --platform linux/amd64 "$BASE_IMAGE"
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$BASE_IMAGE")"
+          version="$(docker run --rm --platform linux/amd64 --entrypoint node "$digest" -p 'require("./package.json").version')"
+          echo "Base image: $digest ($version)"
+          echo "image=$digest" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build-frontend:
+    name: Build @affine/${{ matrix.app }}
+    runs-on: ubuntu-latest
+    needs: resolve-base
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - app: web
+            dist: packages/frontend/apps/web/dist
+          - app: mobile
+            dist: packages/frontend/apps/mobile/dist
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup Version
+        uses: ./.github/actions/setup-version
+        with:
+          app-version: ${{ needs.resolve-base.outputs.version }}
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node
+        with:
+          electron-install: false
+      - name: i18n codegen
+        run: yarn affine @affine/i18n build
+      - name: Build
+        run: yarn affine @affine/${{ matrix.app }} build
+        env:
+          BUILD_TYPE: canary
+          RELEASE_ASSET_PREFIX: releases/${{ needs.resolve-base.outputs.version }}/
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}
+          path: ${{ matrix.dist }}
+          if-no-files-found: error
+
+  build-image:
+    name: Build and push image
+    runs-on: ubuntu-latest
+    needs:
+      - resolve-base
+      - build-frontend
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download web
+        uses: actions/download-artifact@v4
+        with:
+          name: web
+          path: packages/frontend/apps/web/dist
+      - name: Download mobile
+        uses: actions/download-artifact@v4
+        with:
+          name: mobile
+          path: packages/frontend/apps/mobile/dist
+      - name: Image name
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/affine" >> "$GITHUB_OUTPUT"
+      - name: Login to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: fork/deployment/Dockerfile
+          platforms: linux/amd64
+          push: ${{ github.event_name != 'pull_request' }}
+          build-args: |
+            BASE_IMAGE=${{ needs.resolve-base.outputs.image }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.resolve-base.outputs.version }}
+            org.opencontainers.image.base.name=${{ needs.resolve-base.outputs.image }}
+          tags: |
+            ${{ steps.name.outputs.image }}:fork
+            ${{ steps.name.outputs.image }}:fork-${{ github.sha }}
+      - name: Summary
+        if: github.event_name != 'pull_request'
+        run: |
+          {
+            echo "### Image"
+            echo "- \`${{ steps.name.outputs.image }}:fork-${{ github.sha }}\`"
+            echo "- Digest: \`${{ steps.push.outputs.digest }}\`"
+            echo "- Base: \`${{ needs.resolve-base.outputs.image }}\` (${{ needs.resolve-base.outputs.version }})"
+          } >> "$GITHUB_STEP_SUMMARY"

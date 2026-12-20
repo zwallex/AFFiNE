@@ -34,3 +34,13 @@ Before any upstream PR, meet [quality/checklist.md](quality/checklist.md) and ru
 ## GitHub Actions in the fork
 
 The upstream workflows (`build-test.yml`, `release*.yml`, `copilot-*.yml`, `build-images.yml`) need upstream secrets and large runners. Disable them one by one under **Actions** in the fork ("Disable workflow") and keep only `Fork CI` active. Do not edit the files themselves, or every sync will conflict.
+
+## Server image
+
+`.github/workflows/fork-image.yml` builds `ghcr.io/zwallex/affine` on every push to `fork/main`, tagged `fork` and `fork-<sha>`, for `linux/amd64`.
+
+- Base: the upstream server image (`ghcr.io/toeverything/affine:canary` by default, pinned by digest per run). Only `/app/static` is replaced with the fork's web and mobile builds; the admin panel stays upstream.
+- Why not a full build: the server's native module needs upstream license keys at compile time. Without them a self-hosted server allows 0 seats and 0 storage.
+- The frontend version is set to the base image's version. The run summary names the base digest.
+- Limit: this only works while the fork changes frontend code. A backend change needs a full build again.
+- Another base (e.g. a stable tag): run the workflow by hand with `base-image`. Pull requests that touch the image build it without pushing.
