@@ -6,21 +6,31 @@ import { NotificationProvider } from '@blocksuite/affine-shared/services';
 import type { Property } from '@blocksuite/data-view';
 import { html, type TemplateResult } from 'lit';
 
-import { canWriteDatabase } from './database-ref.js';
+import {
+  canWriteDatabase,
+  type DatabaseRef,
+  whenLoaded,
+} from './database-ref.js';
 import {
   countRelationLinks,
-  relationCandidates,
   retargetRelation,
   setRelationTwoWay,
 } from './edit.js';
 import { type PropertyDependant, reverseDependants } from './lifecycle.js';
+import { linkedDatabaseSubMenu } from './linked-database-menu.js';
 import {
-  choiceSubMenu,
   postfixText,
   type RelationMenuContext,
   relationMenuContext,
 } from './menu-utils.js';
-import { findReverseProperty, linkedDatabaseOf } from './resolve.js';
+import {
+  findReverseProperty,
+  linkedDatabaseOf,
+  linkedDatabaseRef,
+} from './resolve.js';
+
+/** How long choosing a database waits for docs that are still loading. */
+const RETARGET_TIMEOUT_MS = 15_000;
 
 const VIEW_DEPENDANT_KEYS = {
   filter: 'com.affine.database.relation.dependant.filter',
@@ -134,33 +144,32 @@ export const relationMenuItems = (property: Property): MenuConfig[] => {
   const ctx = relationMenuContext(property);
   if (!ctx || property.readonly$.value) return [];
   const { db, t } = ctx;
-  const candidates = relationCandidates(db, property.id);
-  const target = candidates.find(c => c.selected);
   const untitled = t('com.affine.database.relation.untitled');
+  const notification = ctx.std.getOptional(NotificationProvider);
+
+  // Choosing a database of another doc may have to wait for it, or for the
+  // old target's doc, to load: its reverse can be moved only then.
+  const retarget = async (target: DatabaseRef) => {
+    if (!(await confirmRetarget(ctx, property.id))) return;
+    if (retargetRelation(db, property.id, target)) return;
+    notification?.toast(t('com.affine.database.relation.loading'));
+    const previous = linkedDatabaseRef(db, property.id);
+    const loaded = await whenLoaded(
+      db.store,
+      [previous, target],
+      RETARGET_TIMEOUT_MS
+    );
+    if (!loaded || !retargetRelation(db, property.id, target)) {
+      notification?.toast(t('com.affine.database.relation.not-available'));
+    }
+  };
 
   const items: MenuConfig[] = [
-    choiceSubMenu({
-      name: t('com.affine.database.relation.linked-database'),
-      current: target?.id ?? '',
-      options: candidates.map(c => ({ id: c.id, name: c.title || untitled })),
-      emptyText: t('com.affine.database.relation.linked-database.none'),
-      notSetText: t('com.affine.database.relation.linked-database.not-set'),
-      onSelect: id => {
-        confirmRetarget(ctx, property.id)
-          .then(ok => {
-            if (ok) {
-              retargetRelation(db, property.id, {
-                docId: db.store.id,
-                databaseId: id,
-              });
-            }
-          })
-          .catch(console.error);
-      },
+    linkedDatabaseSubMenu(ctx, property.id, target => {
+      retarget(target).catch(console.error);
     }),
   ];
 
-  // Read from the relation, not the candidates: those are on this page only.
   const targetDb = linkedDatabaseOf(db, property.id);
   const database = targetDb?.props.title$.value.toString() || untitled;
   if (targetDb && !canWriteDatabase(targetDb)) {

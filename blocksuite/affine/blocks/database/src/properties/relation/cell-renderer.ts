@@ -36,7 +36,7 @@ import { relationPropertyModelConfig } from './define.js';
 import { toggleReverseLink } from './edit.js';
 import { rowById } from './links.js';
 import { relationMenuItems } from './menu.js';
-import { resolveLinkedRows } from './resolve.js';
+import { linkedDatabaseStatus, resolveLinkedRows } from './resolve.js';
 import { reverseRelationPropertyModelConfig } from './reverse-define.js';
 
 /**
@@ -77,6 +77,25 @@ abstract class RelationCellBase<
       );
   });
 
+  /**
+   * What the cell shows instead of chips while the other database cannot be
+   * read: a placeholder while its doc loads, a hint once it is gone.
+   */
+  protected readonly unavailableText$ = computed(() => {
+    const own = this.ownDatabase;
+    if (!own) return undefined;
+    const status = linkedDatabaseStatus(own, this.cell.propertyId);
+    if (status === 'loading')
+      return this.t('com.affine.database.relation.loading');
+    if (status === 'missing' && this.showsMissing) {
+      return this.t('com.affine.database.relation.not-available');
+    }
+    return undefined;
+  });
+
+  /** Whether a gone database is pointed out, or the cell just stays empty. */
+  protected readonly showsMissing: boolean = true;
+
   /** The database whose rows the picker lists: the other side of the link. */
   protected readonly pickFrom$ = computed(() => this.linked$.value?.target);
 
@@ -107,7 +126,13 @@ abstract class RelationCellBase<
     this.classList.add(relationCellStyle);
   }
 
+  private renderUnavailable(text: string) {
+    return html`<span class="${relationEmptyStyle}">${text}</span>`;
+  }
+
   protected renderChips() {
+    const unavailable = this.unavailableText$.value;
+    if (unavailable) return this.renderUnavailable(unavailable);
     const rows = this.linkedRows$.value;
     if (rows.length === 0) return nothing;
     const untitled = this.t('com.affine.database.relation.untitled');
@@ -123,9 +148,10 @@ abstract class RelationCellBase<
     const untitled = t('com.affine.database.relation.untitled');
     if (!this.pickFrom$.value) {
       return html`<div class="${relationPickerStyle}">
-        <span class="${relationEmptyStyle}"
-          >${t('com.affine.database.relation.picker.no-target')}</span
-        >
+        ${this.renderUnavailable(
+          this.unavailableText$.value ??
+            t('com.affine.database.relation.picker.no-target')
+        )}
       </div>`;
     }
     const rows = this.pickerRows$.value;
@@ -186,6 +212,10 @@ export class RelationCell extends RelationCellBase<RelationPropertyData> {
  * so a toggle here rewrites the matching source cell instead.
  */
 export class ReverseRelationCell extends RelationCellBase<ReverseRelationPropertyData> {
+  // A reverse whose relation is gone is left over, not broken: it shows
+  // nothing until it is deleted.
+  protected override readonly showsMissing = false;
+
   /** Toggles write the source cells, so their doc must be writable too. */
   protected override get editable(): boolean {
     const source = this.linked$.value?.target;

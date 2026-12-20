@@ -26,6 +26,7 @@ export {
   registerLinkedDatabaseService,
   resolveDatabase,
   type ResolvedDatabase,
+  whenLoaded,
 } from './relation/database-ref.js';
 export {
   countRelationLinks,
@@ -45,6 +46,7 @@ export { LinkedDatabaseWatcher } from './relation/linked-database-watcher.js';
 export {
   ensureReverseProperty,
   findReverseProperty,
+  linkedDatabaseStatus,
   resolveLinkedRows,
 } from './relation/resolve.js';
 export {

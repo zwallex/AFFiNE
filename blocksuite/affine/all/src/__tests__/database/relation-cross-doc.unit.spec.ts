@@ -8,6 +8,7 @@ import {
   findReverseProperty,
   isSameDatabase,
   linkedDatabaseService,
+  linkedDatabaseStatus,
   LinkedDatabaseWatcher,
   refOf,
   registerLinkedDatabaseService,
@@ -18,7 +19,12 @@ import {
   setRelationTwoWay,
   toggleReverseLink,
   updateCell,
+  whenLoaded,
 } from '@blocksuite/affine-block-database';
+import type {
+  MenuConfig,
+  MenuOptions,
+} from '@blocksuite/affine-components/context-menu';
 import {
   type DatabaseBlockModel,
   DatabaseBlockSchemaExtension,
@@ -533,6 +539,169 @@ describe('relations across docs', () => {
         return items.map(item => textsOf(item(fakeMenu, 0)).join(' '));
       };
 
+      /** The options of the submenu a rendered menu item opens. */
+      const subMenuOptionsOf = (node: unknown): MenuOptions | undefined => {
+        if (Array.isArray(node)) {
+          for (const child of node) {
+            const found = subMenuOptionsOf(child);
+            if (found) return found;
+          }
+          return undefined;
+        }
+        if (!node || typeof node !== 'object') return undefined;
+        const { options, values } = node as {
+          options?: MenuOptions;
+          values?: unknown;
+        };
+        return options?.items ? options : subMenuOptionsOf(values);
+      };
+
+      /**
+       * The "Linked database" submenu: its texts as the menu renders them for
+       * the query typed into its search field, one entry per item.
+       */
+      const linkedDatabaseMenu = () => {
+        const services = new Map<unknown, unknown>([
+          [EditorHostKey, { std: { getOptional: () => undefined } }],
+          [DatabaseBlockModelKey, projects],
+        ]);
+        const property = {
+          id: relationId,
+          view: { serviceGet: (key: unknown) => services.get(key) },
+          readonly$: { value: false },
+        };
+        const [item] = relationColumnConfig.renderer.menuItems!(
+          property as never
+        );
+        const searchName$ = signal('');
+        const fakeMenu = {
+          searchName$,
+          showSearch$: { value: false },
+          search: (name: string) =>
+            name.toLowerCase().includes(searchName$.value.toLowerCase()),
+          renderItems(items: MenuConfig[]) {
+            return items
+              .map((config, index) => config(this as never, index))
+              .filter(Boolean);
+          },
+        };
+        const rendered = item(fakeMenu as never, 0);
+        const options = subMenuOptionsOf(rendered)!;
+        return {
+          postfix: textsOf(rendered).join(' '),
+          options,
+          type: (query: string) => {
+            searchName$.value = query;
+          },
+          entries: () =>
+            options.items
+              .map(config => config(fakeMenu as never, 0))
+              .filter(Boolean)
+              .flatMap(node => {
+                const values = (node as { values?: unknown[] }).values;
+                return Array.isArray(values?.[0]) ? values[0] : [node];
+              })
+              .map(node =>
+                textsOf(node)
+                  .filter(text => !text.startsWith('css-'))
+                  .join(' ')
+                  .replace(/\s+/g, ' ')
+                  .trim()
+              ),
+        };
+      };
+
+      /** Lets the debounced search of the submenu finish. */
+      const settle = async () => {
+        await vi.advanceTimersByTimeAsync(500);
+      };
+
+      describe('linked database', () => {
+        beforeEach(() => {
+          vi.useFakeTimers();
+          workspace.meta.setDocMeta('doc-a', { title: 'Doc A' });
+          workspace.meta.setDocMeta('doc-b', { title: 'Doc B' });
+        });
+        afterEach(() => vi.useRealTimers());
+
+        test('lists databases on this page first, then those of other docs', async () => {
+          addDatabase({ store: storeA, noteId: projects.parent!.id }, 'Local');
+          const menu = linkedDatabaseMenu();
+          expect(menu.entries()).toEqual(['Local']);
+          await settle();
+          // The own database and the own doc's search hits are left out;
+          // the current target is marked with an icon after its doc title.
+          const entries = menu.entries();
+          expect(entries).toHaveLength(2);
+          expect(entries[0]).toBe('Local');
+          expect(entries[1]).toMatch(/^Tasks Doc B .+/);
+        });
+
+        test('shows a target in another doc with its doc title', () => {
+          expect(linkedDatabaseMenu().postfix).toContain(
+            'com.affine.database.relation.linked-database.in-doc'
+          );
+        });
+
+        test('searches the workspace for what is typed, debounced', async () => {
+          const searchDatabases = vi.fn(
+            async (query: string, abort: AbortSignal) =>
+              abort.aborted
+                ? []
+                : [
+                    {
+                      docId: 'doc-c',
+                      databaseId: 'x',
+                      databaseName: 'Bugs',
+                      docTitle: query,
+                    },
+                  ]
+          );
+          const dispose = registerLinkedDatabaseService(workspace, {
+            ...testService(() => () => {}),
+            searchDatabases,
+          });
+          const menu = linkedDatabaseMenu();
+          menu.entries();
+          await settle();
+          menu.type('b');
+          menu.entries();
+          menu.type('bu');
+          menu.entries();
+          await settle();
+          expect(searchDatabases.mock.calls.map(([query]) => query)).toEqual([
+            '',
+            'bu',
+          ]);
+          expect(menu.entries()).toEqual(['Bugs bu']);
+          dispose();
+        });
+
+        test('says so while the search is still indexing', () => {
+          const dispose = registerLinkedDatabaseService(workspace, {
+            ...testService(() => () => {}),
+            indexing$: signal(true),
+          });
+          expect(linkedDatabaseMenu().entries()).toContain(
+            'com.affine.database.relation.linked-database.indexing'
+          );
+          dispose();
+        });
+
+        test('says so when there is no other database', async () => {
+          const dispose = registerLinkedDatabaseService(
+            workspace,
+            testService(() => () => {})
+          );
+          const menu = linkedDatabaseMenu();
+          await settle();
+          expect(menu.entries()).toEqual([
+            'com.affine.database.relation.linked-database.none',
+          ]);
+          dispose();
+        });
+      });
+
       test('offers the two-way switch for a target in another doc', () => {
         const texts = menuTexts();
         expect(texts).toHaveLength(2);
@@ -739,6 +908,49 @@ describe('loading another doc', () => {
     workspace.createDoc('doc-d');
     expect(retargetRelation(projects, relationId, other)).toBe(false);
     expect(data()?.data).toEqual({ targetDatabaseId: local.id });
+  });
+
+  test('the relation reads as loading, then as ready or missing', () => {
+    const status = computed(() => linkedDatabaseStatus(projects, relationId));
+    expect(status.value).toBe('loading');
+    deliverDocC();
+    expect(status.value).toBe('ready');
+    workspace
+      .getDoc('doc-c')!
+      .getStore({ id: 'doc-c' })
+      .deleteBlock(
+        workspace.getDoc('doc-c')!.getStore({ id: 'doc-c' }).getBlock('tasks')!
+          .model
+      );
+    onReady?.();
+    expect(status.value).toBe('missing');
+  });
+
+  test('waits until docs are loaded, or gives up after the timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const ref = { docId: 'doc-c', databaseId: 'tasks' };
+      let loaded: boolean | undefined;
+      whenLoaded(projects.store, [ref, undefined], 1000)
+        .then(result => (loaded = result))
+        .catch(() => {});
+      await vi.advanceTimersByTimeAsync(10);
+      expect(loaded).toBeUndefined();
+      onReady?.();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(loaded).toBe(true);
+
+      const late = { docId: 'doc-d', databaseId: 'x' };
+      workspace.createDoc('doc-d');
+      let lateLoaded: boolean | undefined;
+      whenLoaded(projects.store, [late], 1000)
+        .then(result => (lateLoaded = result))
+        .catch(() => {});
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(lateLoaded).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('releases the docs it retained when the loader is disposed', () => {
