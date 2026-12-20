@@ -44,12 +44,6 @@ export const RELATION_I18N_EN = {
   'com.affine.database.relation.filter.property': 'Where property',
   'com.affine.database.relation.filter.condition': 'Condition',
   'com.affine.database.relation.filter.value': 'Value',
-  'com.affine.database.relation.filter.condition.checked': 'is checked',
-  'com.affine.database.relation.filter.condition.unchecked': 'is not checked',
-  'com.affine.database.relation.filter.condition.notEmpty': 'is not empty',
-  'com.affine.database.relation.filter.condition.empty': 'is empty',
-  'com.affine.database.relation.filter.condition.gte': 'is at least',
-  'com.affine.database.relation.filter.condition.lt': 'is below',
   'com.affine.database.relation.icon.add': 'Add icon',
   'com.affine.database.relation.icon.change': 'Change icon',
 } as const;
