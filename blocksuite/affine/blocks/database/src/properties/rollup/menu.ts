@@ -3,10 +3,10 @@ import type { Property } from '@blocksuite/data-view';
 
 import {
   choiceSubMenu,
-  linkedDatabaseOf,
   relationMenuContext,
   relationPropertiesOf,
 } from '../relation/menu-utils.js';
+import { linkedDatabaseOf } from '../relation/resolve.js';
 import { ROLLUP_CALCS, type RollupPropertyData } from './compute.js';
 
 /**

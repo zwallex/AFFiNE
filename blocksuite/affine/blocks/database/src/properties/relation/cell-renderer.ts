@@ -180,7 +180,6 @@ export class ReverseRelationCell extends RelationCellBase<ReverseRelationPropert
     const own = this.ownDatabase;
     if (!own) return;
     toggleReverseLink(
-      own.store,
       own,
       this.cell.propertyId,
       this.cell.row.rowId,

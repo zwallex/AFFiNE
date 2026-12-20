@@ -35,12 +35,13 @@ import {
   databaseBlockProperties,
   databasePropertyConverts,
 } from './properties/index.js';
-import { relationTargetId } from './properties/relation/data.js';
 import { isPropertyTypeOffered } from './properties/relation/feature.js';
 import {
-  removeReverseProperty,
-  resolveLinkedRows,
-} from './properties/relation/resolve.js';
+  detachReverse,
+  isReverseRelationProperty,
+  pairDuplicate,
+} from './properties/relation/lifecycle.js';
+import { resolveLinkedRows } from './properties/relation/resolve.js';
 import { computeRelationFilter } from './properties/relation-filter/compute.js';
 import { computeRollup } from './properties/rollup/compute.js';
 import {
@@ -57,7 +58,6 @@ import {
   updateProperty,
   updateView,
 } from './utils/block-utils.js';
-import { getDatabase } from './utils/database-lookup.js';
 import {
   databaseBlockViewConverts,
   databaseBlockViewMap,
@@ -464,21 +464,33 @@ export class DatabaseBlockDataSource extends DataSourceBase {
     this.doc.captureSync();
     const index = this._model.props.columns.findIndex(v => v.id === id);
     if (index < 0) return;
-    const column = this._model.props.columns[index];
 
     this.doc.transact(() => {
-      // A relation takes its other half with it, rather than leaving the
-      // target database a reverse column for a pairing that is gone.
-      const target = getDatabase(this._model.store, relationTargetId(column));
-      if (target) removeReverseProperty(this._model, id, target);
+      detachReverse(this._model, id);
       this._model.props.columns = this._model.props.columns.filter(
         (_, i) => i !== index
       );
     });
   }
 
+  /** A reverse relation comes and goes with its relation, never on its own. */
+  override propertyCanDuplicate(propertyId: string): boolean {
+    return (
+      super.propertyCanDuplicate(propertyId) &&
+      !isReverseRelationProperty(getProperty(this._model, propertyId))
+    );
+  }
+
+  /** A reverse relation holds derived values that no other type could keep. */
+  override propertyTypeCanSet(propertyId: string): boolean {
+    return (
+      super.propertyTypeCanSet(propertyId) &&
+      !isReverseRelationProperty(getProperty(this._model, propertyId))
+    );
+  }
+
   propertyDuplicate(propertyId: string): string | undefined {
-    if (this.isFixedProperty(propertyId)) {
+    if (!this.propertyCanDuplicate(propertyId)) {
       return;
     }
     this.doc.captureSync();
@@ -493,15 +505,19 @@ export class DatabaseBlockDataSource extends DataSourceBase {
       index++;
     }
     const schema = { ...nonIdProps, name: `${nonIdProps.name}(${index})` };
-    const id = addProperty(
-      this._model,
-      {
-        before: false,
-        id: propertyId,
-      },
-      schema
-    );
-    copyCellsByProperty(this._model, copyId, id);
+    let id: string | undefined;
+    this.doc.transact(() => {
+      id = addProperty(
+        this._model,
+        {
+          before: false,
+          id: propertyId,
+        },
+        schema
+      );
+      copyCellsByProperty(this._model, copyId, id);
+      pairDuplicate(this._model, copyId, id);
+    });
     return id;
   }
 
@@ -542,11 +558,11 @@ export class DatabaseBlockDataSource extends DataSourceBase {
   }
 
   propertyTypeSet(propertyId: string, toType: string): void {
-    if (this.isFixedProperty(propertyId)) {
+    if (!this.propertyTypeCanSet(propertyId)) {
       return;
     }
     const meta = this.propertyMetaGet(toType);
-    if (!meta) {
+    if (!meta || meta.config.hide) {
       return;
     }
     const currentType = this.propertyTypeGet(propertyId);
@@ -566,11 +582,6 @@ export class DatabaseBlockDataSource extends DataSourceBase {
       property: meta.config.propertyData.default(),
       cells: currentCells.map(() => undefined),
     };
-    this.doc.captureSync();
-    updateProperty(this._model, propertyId, () => ({
-      type: toType,
-      data: result.property,
-    }));
     const cells: Record<string, unknown> = {};
     currentCells.forEach((value, i) => {
       if (value != null || result.cells[i] != null) {
@@ -580,7 +591,15 @@ export class DatabaseBlockDataSource extends DataSourceBase {
         }
       }
     });
-    updateCells(this._model, propertyId, cells);
+    this.doc.captureSync();
+    this.doc.transact(() => {
+      detachReverse(this._model, propertyId);
+      updateProperty(this._model, propertyId, () => ({
+        type: toType,
+        data: result.property,
+      }));
+      updateCells(this._model, propertyId, cells);
+    });
   }
 
   rowAdd(insertPosition: InsertToPosition | number): string {

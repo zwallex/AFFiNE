@@ -17,6 +17,8 @@ export const reverseRelationColumnType = propertyType('relation-reverse');
 export const reverseRelationPropertyModelConfig =
   reverseRelationColumnType.modelConfig({
     name: 'Related',
+    // Created and removed with its relation, never added by hand.
+    hide: true,
     propertyData: {
       schema: reverseRelationDataSchema,
       default: () => ({ sourceDatabaseId: '', sourcePropertyId: '' }),

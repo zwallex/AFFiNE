@@ -1,0 +1,198 @@
+import type {
+  ColumnDataType,
+  DatabaseBlockModel,
+} from '@blocksuite/affine-model';
+import zod from 'zod';
+
+import { addProperty } from '../../utils/block-utils.js';
+import { getDatabase, getDatabases } from '../../utils/database-lookup.js';
+import {
+  REVERSE_RELATION_TYPE,
+  type ReverseRelationPropertyData,
+} from './data.js';
+import {
+  ensureReverseProperty,
+  findReverseProperty,
+  linkedDatabaseOf,
+  removeReverseProperty,
+} from './resolve.js';
+import { reverseRelationPropertyModelConfig } from './reverse-define.js';
+
+/**
+ * Keeps a relation and its reverse paired through the generic property
+ * operations of the data source (delete, retype, duplicate). Each helper
+ * only writes; the caller owns the transaction and the undo step.
+ */
+
+/**
+ * Adds a reverse column named after its source database, or after the
+ * database and the relation when the target already has a column of that
+ * name (e.g. the reverse of a duplicated relation).
+ */
+export const addReverseColumn = (
+  target: DatabaseBlockModel,
+  name: string,
+  data: ReverseRelationPropertyData
+): void => {
+  // Plain props rather than signals: this runs inside the transaction that
+  // may have just added the relation, before any signal has caught up.
+  const taken = target.props.columns.some(c => c.name === name);
+  const relationName = getDatabase(
+    target.store,
+    data.sourceDatabaseId
+  )?.props.columns.find(c => c.id === data.sourcePropertyId)?.name;
+  const unique = taken && relationName ? `${name} (${relationName})` : name;
+  addProperty(
+    target,
+    'end',
+    reverseRelationPropertyModelConfig.create(unique, data)
+  );
+};
+
+/**
+ * Whether a property is the reverse of a relation. It is created and removed
+ * with its relation, so it cannot be duplicated or retyped on its
+ * own: either would write derived values into stored cells or leave a second
+ * column for the same pairing.
+ */
+export const isReverseRelationProperty = (
+  column: ColumnDataType | undefined
+): boolean => column?.type === REVERSE_RELATION_TYPE;
+
+/**
+ * Removes the reverse of `propertyId` before the relation itself goes away
+ * or stops being a relation, so the target never keeps an orphan column.
+ */
+export const detachReverse = (
+  db: DatabaseBlockModel,
+  propertyId: string
+): void => {
+  const reverse = findReverseProperty(db, propertyId);
+  if (reverse) removeReverseProperty(db, propertyId, reverse.db);
+};
+
+/**
+ * Gives a duplicated relation its own reverse when the original shows on its
+ * target, so the copy behaves like the original from both sides.
+ */
+export const pairDuplicate = (
+  db: DatabaseBlockModel,
+  originalId: string,
+  copyId: string
+): void => {
+  const reverse = findReverseProperty(db, originalId);
+  if (reverse) ensureReverseProperty(db, copyId, reverse.db, addReverseColumn);
+};
+
+/** Something that refers to a property and stops working without it. */
+export type PropertyDependant =
+  | { kind: 'property'; name: string; database: string }
+  | { kind: 'filter' | 'sort' | 'group'; view: string };
+
+const throughRelationSchema = zod.object({
+  relationPropertyId: zod.string(),
+  targetPropertyId: zod.string(),
+});
+
+/** Types whose column data walks a relation to read a target property. */
+const THROUGH_RELATION_TYPES = new Set(['rollup', 'relation-filter']);
+
+type FilterRefs =
+  | { type: 'filter'; left: { name: string } }
+  | { type: 'group'; conditions: FilterRefs[] };
+
+const filterRefsSchema: zod.ZodType<FilterRefs> = zod.lazy(() =>
+  zod.union([
+    zod.object({
+      type: zod.literal('filter'),
+      left: zod.object({ name: zod.string() }),
+    }),
+    zod.object({
+      type: zod.literal('group'),
+      conditions: zod.array(filterRefsSchema),
+    }),
+  ])
+);
+
+/** The parts of any view's data that can refer to a property. */
+const viewNameSchema = zod.object({ name: zod.string() });
+const viewFilterSchema = zod.object({ filter: filterRefsSchema });
+const viewSortSchema = zod.object({
+  sort: zod.object({
+    sortBy: zod.array(zod.object({ ref: zod.object({ name: zod.string() }) })),
+  }),
+});
+const viewGroupSchema = zod.object({
+  groupBy: zod.object({ columnId: zod.string() }),
+});
+
+const filterRefers = (filter: FilterRefs, propertyId: string): boolean =>
+  filter.type === 'filter'
+    ? filter.left.name === propertyId
+    : filter.conditions.some(c => filterRefers(c, propertyId));
+
+/**
+ * Everything in the doc that refers to `propertyId` of `db`: rollups and
+ * filtered relations that walk it or read it through a relation, and filters,
+ * sorts and groupings of the database's views. One pass over the doc's
+ * columns and views, meant for a confirmation before the property is removed.
+ */
+export const propertyDependants = (
+  db: DatabaseBlockModel,
+  propertyId: string
+): PropertyDependant[] => {
+  const dependants: PropertyDependant[] = [];
+
+  for (const other of getDatabases(db.store)) {
+    for (const column of other.props.columns$.value) {
+      if (!THROUGH_RELATION_TYPES.has(column.type)) continue;
+      const data = throughRelationSchema.safeParse(column.data).data;
+      if (!data) continue;
+      const walks = other === db && data.relationPropertyId === propertyId;
+      const reads =
+        data.targetPropertyId === propertyId &&
+        linkedDatabaseOf(other, data.relationPropertyId) === db;
+      if (walks || reads) {
+        dependants.push({
+          kind: 'property',
+          name: column.name,
+          database: other.props.title$.value.toString(),
+        });
+      }
+    }
+  }
+
+  // Each part is read on its own, so one unknown filter shape does not hide
+  // the view's sorts and grouping.
+  for (const raw of db.props.views$.value) {
+    const view = viewNameSchema.safeParse(raw).data?.name ?? '';
+    const filter = viewFilterSchema.safeParse(raw).data?.filter;
+    if (filter && filterRefers(filter, propertyId)) {
+      dependants.push({ kind: 'filter', view });
+    }
+    const sort = viewSortSchema.safeParse(raw).data?.sort;
+    if (sort?.sortBy.some(s => s.ref.name === propertyId)) {
+      dependants.push({ kind: 'sort', view });
+    }
+    if (viewGroupSchema.safeParse(raw).data?.groupBy.columnId === propertyId) {
+      dependants.push({ kind: 'group', view });
+    }
+  }
+  return dependants;
+};
+
+/**
+ * What would stop working if the reverse of relation `propertyId` were
+ * removed, and the database it is on. Empty when there is no reverse.
+ */
+export const reverseDependants = (
+  db: DatabaseBlockModel,
+  propertyId: string
+): { database: DatabaseBlockModel; dependants: PropertyDependant[] } => {
+  const reverse = findReverseProperty(db, propertyId);
+  if (!reverse) return { database: db, dependants: [] };
+  return {
+    database: reverse.db,
+    dependants: propertyDependants(reverse.db, reverse.column.id),
+  };
+};
