@@ -13,9 +13,25 @@ import { rollupColumnConfig } from './rollup/cell-renderer.js';
 import { titleColumnConfig } from './title/cell-renderer.js';
 
 export * from './converts.js';
-export * from './relation/edit.js';
+export type {
+  RelationPropertyData,
+  ReverseRelationPropertyData,
+} from './relation/data.js';
+export {
+  countRelationLinks,
+  type RelationCandidate,
+  relationCandidates,
+  retargetRelation,
+  setRelationTwoWay,
+  setReverseLinks,
+  toggleReverseLink,
+} from './relation/edit.js';
 export * from './relation/i18n.js';
-export * from './relation/resolve.js';
+export {
+  ensureReverseProperty,
+  findReverseProperty,
+  resolveLinkedRows,
+} from './relation/resolve.js';
 export * from './relation-filter/compute.js';
 export * from './rollup/compute.js';
 const {

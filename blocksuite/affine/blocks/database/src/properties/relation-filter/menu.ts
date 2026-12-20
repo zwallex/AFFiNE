@@ -25,13 +25,13 @@ export const relationFilterMenuItems = (
 ): MenuConfig[] => {
   const ctx = relationMenuContext(property);
   if (!ctx || property.readonly$.value) return [];
-  const { store, db, t } = ctx;
+  const { db, t } = ctx;
   const data = property.data$.value;
   const notSetText = t('com.affine.database.relation.linked-database.not-set');
   const untitled = t('com.affine.database.relation.untitled');
   const update = (patch: Partial<RelationFilterPropertyData>) =>
     property.dataUpdate(current => ({ ...current, ...patch }));
-  const target = linkedDatabaseOf(store, db, data.relationPropertyId);
+  const target = linkedDatabaseOf(db, data.relationPropertyId);
   const numeric = data.condition === 'gte' || data.condition === 'lt';
 
   const items: MenuConfig[] = [
@@ -47,7 +47,7 @@ export const relationFilterMenuItems = (
       onSelect: id => {
         // Left in place, a property of the old database reads as empty on
         // every row, so `empty` and `unchecked` would pass untested rows.
-        const next = linkedDatabaseOf(store, db, id);
+        const next = linkedDatabaseOf(db, id);
         const keep = next?.props.columns$.value.some(
           c => c.id === data.targetPropertyId
         );

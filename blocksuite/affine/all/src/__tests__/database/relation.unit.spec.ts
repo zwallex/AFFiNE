@@ -138,19 +138,18 @@ describe('database relations (same doc)', () => {
 
   describe('AC1 relation', () => {
     test('resolves to the stored rows of the target database', () => {
-      const linked = resolveLinkedRows(store, projects, p1, relationId);
+      const linked = resolveLinkedRows(projects, p1, relationId);
       expect(linked?.target.id).toBe(tasks.id);
       expect(linked?.rowIds).toEqual([t1, t2, t3]);
-      expect(
-        resolveLinkedRows(store, projects, p3, relationId)?.rowIds
-      ).toEqual([]);
+      expect(resolveLinkedRows(projects, p3, relationId)?.rowIds).toEqual([]);
     });
 
     test('drops ids of rows that were deleted', () => {
       store.deleteBlock(store.getModelById(t2)!);
-      expect(
-        resolveLinkedRows(store, projects, p1, relationId)?.rowIds
-      ).toEqual([t1, t3]);
+      expect(resolveLinkedRows(projects, p1, relationId)?.rowIds).toEqual([
+        t1,
+        t3,
+      ]);
     });
 
     test('resolves to nothing when the target database does not exist', () => {
@@ -158,7 +157,7 @@ describe('database relations (same doc)', () => {
         targetDatabaseId: 'missing',
       });
       setCell(projects, p1, dangling, [t1]);
-      expect(resolveLinkedRows(store, projects, p1, dangling)).toBeUndefined();
+      expect(resolveLinkedRows(projects, p1, dangling)).toBeUndefined();
     });
   });
 
@@ -206,7 +205,7 @@ describe('database relations (same doc)', () => {
         const column = projects.props.columns.find(c => c.id === relationId)!;
         column.data = { targetDatabaseId: other.id };
       });
-      expect(resolveLinkedRows(store, tasks, t1, reverse.id)).toBeUndefined();
+      expect(resolveLinkedRows(tasks, t1, reverse.id)).toBeUndefined();
       expect(
         new DatabaseBlockDataSource(tasks).cellValueGet(t1, reverse.id)
       ).toEqual([]);

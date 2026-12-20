@@ -3,11 +3,8 @@ import type { Store } from '@blocksuite/store';
 
 import { getCell } from '../../utils/block-utils.js';
 import { getColumn } from '../../utils/database-lookup.js';
-import {
-  MAX_RELATION_DEPTH,
-  resolveLinkedRows,
-  REVERSE_RELATION_TYPE,
-} from '../relation/resolve.js';
+import { REVERSE_RELATION_TYPE } from '../relation/data.js';
+import { MAX_RELATION_DEPTH, resolveLinkedRows } from '../relation/resolve.js';
 import {
   computeRollup,
   createRollupWalk,
@@ -45,7 +42,7 @@ const readValue = (
     return computeRollup(store, db, rowId, propertyId, depth, walk);
   }
   if (column.type === REVERSE_RELATION_TYPE) {
-    return resolveLinkedRows(store, db, rowId, propertyId)?.rowIds ?? [];
+    return resolveLinkedRows(db, rowId, propertyId)?.rowIds ?? [];
   }
   return getCell(db, rowId, propertyId)?.value;
 };
@@ -64,10 +61,10 @@ export const computeRelationFilter = (
     column.data as Partial<RelationFilterPropertyData>;
   if (!relationPropertyId || !condition) return [];
 
-  const linked = resolveLinkedRows(store, db, rowId, relationPropertyId);
+  const linked = resolveLinkedRows(db, rowId, relationPropertyId);
   if (!linked) return [];
   const { target, rowIds } = linked;
-  if (!targetPropertyId) return rowIds;
+  if (!targetPropertyId) return [...rowIds];
 
   // One walk for every row tested, so rows the rollups share are worked out
   // once rather than once per row.

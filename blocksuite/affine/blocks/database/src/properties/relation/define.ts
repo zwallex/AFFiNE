@@ -1,41 +1,48 @@
 import { propertyType, t } from '@blocksuite/data-view';
-import zod from 'zod';
+
+import { linkIdsSchema, linkNamesSchema, relationDataSchema } from './data.js';
+import { databaseInDoc, rowIdsFromNames, rowNames } from './links.js';
 
 export const relationColumnType = propertyType('relation');
 
 /**
- * A relation points at another database block. For now the target must live in
- * the same doc, which is also how the Notion layout this mirrors is built: all
- * databases stacked on one page. Cross-doc targets would go through
- * `std.workspace.getDoc(id)` and are deliberately out of scope here.
+ * A relation links rows of its database to rows of another database in the
+ * same doc. The stored value is the list of target row ids. As text (copy,
+ * export, filters) a relation reads as the names of those rows, and pasted
+ * text is matched back to rows by id or title.
  */
-export type RelationPropertyData = {
-  targetDatabaseId: string;
-};
-
-/** The stored value is the list of row (child block) ids in the target database. */
 export const relationPropertyModelConfig = relationColumnType.modelConfig({
   name: 'Relation',
   propertyData: {
-    schema: zod.object({ targetDatabaseId: zod.string() }),
+    schema: relationDataSchema,
     default: () => ({ targetDatabaseId: '' }),
   },
   jsonValue: {
-    schema: zod.array(zod.string()),
+    schema: linkNamesSchema,
     type: () => t.array.instance(t.string.instance()),
     isEmpty: ({ value }) => value.length === 0,
   },
   rawValue: {
-    schema: zod.array(zod.string()),
+    schema: linkIdsSchema,
     default: () => [],
-    toString: ({ value }) => value.join(','),
-    fromString: ({ value }) => ({
-      value: value
-        .split(',')
-        .map(v => v.trim())
-        .filter(Boolean),
-    }),
-    toJson: ({ value }) => value,
-    fromJson: ({ value }) => value,
+    toString: ({ value, data, dataSource }) => {
+      const target = databaseInDoc(dataSource, data.targetDatabaseId);
+      // Without a data source (e.g. doc export) the ids are all there is.
+      return (target ? rowNames(target, value) : value).join(', ');
+    },
+    fromString: ({ value, data, dataSource }) => {
+      const target = databaseInDoc(dataSource, data.targetDatabaseId);
+      return {
+        value: target ? rowIdsFromNames(target, value.split(',')) : [],
+      };
+    },
+    toJson: ({ value, data, dataSource }) => {
+      const target = databaseInDoc(dataSource, data.targetDatabaseId);
+      return target ? rowNames(target, value) : [];
+    },
+    fromJson: ({ value, data, dataSource }) => {
+      const target = databaseInDoc(dataSource, data.targetDatabaseId);
+      return target ? rowIdsFromNames(target, value) : [];
+    },
   },
 });

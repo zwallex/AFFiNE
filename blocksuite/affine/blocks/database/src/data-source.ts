@@ -28,16 +28,16 @@ import { type BlockModel } from '@blocksuite/store';
 import { computed, type ReadonlySignal, signal } from '@preact/signals-core';
 
 import { getIcon } from './block-icons.js';
+import { DatabaseBlockModelKey } from './context/database-model.js';
 import { getRowIcon } from './properties/icon/read.js';
 import { renderIconValue } from './properties/icon/render.js';
 import {
   databaseBlockProperties,
   databasePropertyConverts,
 } from './properties/index.js';
+import { relationTargetId } from './properties/relation/data.js';
 import { isPropertyTypeOffered } from './properties/relation/feature.js';
 import {
-  RELATION_TYPE,
-  type RelationPropertyData,
   removeReverseProperty,
   resolveLinkedRows,
 } from './properties/relation/resolve.js';
@@ -139,9 +139,9 @@ export class DatabaseBlockDataSource extends DataSourceBase {
     },
     'relation-reverse': {
       valueSet: () => {},
-      valueGet: (rowId: string, propertyId: string) =>
-        resolveLinkedRows(this._model.store, this._model, rowId, propertyId)
-          ?.rowIds ?? [],
+      valueGet: (rowId: string, propertyId: string) => [
+        ...(resolveLinkedRows(this._model, rowId, propertyId)?.rowIds ?? []),
+      ],
     },
   };
 
@@ -245,6 +245,7 @@ export class DatabaseBlockDataSource extends DataSourceBase {
   ) {
     super();
     this._model = model; // ensure invariants first
+    this.serviceSet(DatabaseBlockModelKey, model);
     init?.(this); // then allow external initialisation
   }
 
@@ -468,13 +469,8 @@ export class DatabaseBlockDataSource extends DataSourceBase {
     this.doc.transact(() => {
       // A relation takes its other half with it, rather than leaving the
       // target database a reverse column for a pairing that is gone.
-      if (column?.type === RELATION_TYPE) {
-        const target = getDatabase(
-          this._model.store,
-          (column.data as Partial<RelationPropertyData>).targetDatabaseId
-        );
-        if (target) removeReverseProperty(this._model, id, target);
-      }
+      const target = getDatabase(this._model.store, relationTargetId(column));
+      if (target) removeReverseProperty(this._model, id, target);
       this._model.props.columns = this._model.props.columns.filter(
         (_, i) => i !== index
       );

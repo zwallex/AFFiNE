@@ -1,35 +1,44 @@
 import { propertyType, t } from '@blocksuite/data-view';
-import zod from 'zod';
+
+import {
+  linkIdsSchema,
+  linkNamesSchema,
+  reverseRelationDataSchema,
+} from './data.js';
+import { databaseInDoc, rowNames } from './links.js';
 
 export const reverseRelationColumnType = propertyType('relation-reverse');
 
 /**
  * The other half of a relation. Nothing is stored here: the rows are found by
  * asking the owning side who points at us, so the two directions cannot drift
- * apart the way two stored arrays would.
+ * apart the way two stored arrays would. Reads as text like a relation does.
  */
 export const reverseRelationPropertyModelConfig =
   reverseRelationColumnType.modelConfig({
     name: 'Related',
     propertyData: {
-      schema: zod.object({
-        sourceDatabaseId: zod.string(),
-        sourcePropertyId: zod.string(),
-      }),
+      schema: reverseRelationDataSchema,
       default: () => ({ sourceDatabaseId: '', sourcePropertyId: '' }),
     },
     jsonValue: {
-      schema: zod.array(zod.string()),
+      schema: linkNamesSchema,
       type: () => t.array.instance(t.string.instance()),
       isEmpty: ({ value }) => value.length === 0,
     },
     rawValue: {
-      schema: zod.array(zod.string()),
+      schema: linkIdsSchema,
       default: () => [],
-      toString: ({ value }) => value.join(','),
+      toString: ({ value, data, dataSource }) => {
+        const source = databaseInDoc(dataSource, data.sourceDatabaseId);
+        return (source ? rowNames(source, value) : value).join(', ');
+      },
       fromString: () => ({ value: [] }),
-      toJson: ({ value }) => value,
-      fromJson: ({ value }) => value,
+      toJson: ({ value, data, dataSource }) => {
+        const source = databaseInDoc(dataSource, data.sourceDatabaseId);
+        return source ? rowNames(source, value) : [];
+      },
+      fromJson: () => [],
       // Derived from the owning side, so there is nothing to write. Without
       // this a paste or a direct update would store an array that nothing
       // ever reads.

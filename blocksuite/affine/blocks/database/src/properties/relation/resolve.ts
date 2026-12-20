@@ -1,12 +1,17 @@
-import type { DatabaseBlockModel } from '@blocksuite/affine-model';
-import type { Store } from '@blocksuite/store';
+import type {
+  ColumnDataType,
+  DatabaseBlockModel,
+} from '@blocksuite/affine-model';
 
 import { deleteColumn } from '../../utils/block-utils.js';
+import { getColumn, getDatabase } from '../../utils/database-lookup.js';
 import {
-  getColumn,
-  getDatabase,
-  readStoredCell,
-} from '../../utils/database-lookup.js';
+  RELATION_TYPE,
+  relationTargetId,
+  type ReverseRelationPropertyData,
+  reverseRelationSource,
+} from './data.js';
+import { relationLinks$ } from './links.js';
 
 /**
  * How many relation hops a derived value may follow before giving up. A
@@ -16,102 +21,62 @@ import {
  */
 export const MAX_RELATION_DEPTH = 8;
 
-export type RelationPropertyData = {
-  targetDatabaseId: string;
-};
-
-export type ReverseRelationPropertyData = {
-  sourceDatabaseId: string;
-  sourcePropertyId: string;
-};
-
-export const RELATION_TYPE = 'relation';
-export const REVERSE_RELATION_TYPE = 'relation-reverse';
-
 /**
  * The rows a relation cell points at, plus the database they live in.
- * Handles both directions: a stored `relation` reads its own array, while a
- * `relation-reverse` scans the owning side for rows that point back here.
+ * Handles both directions: a relation reads its own links, a reverse
+ * relation reads the links of the relation it mirrors. Both come from the
+ * shared index, so this is constant time per cell.
  */
 export const resolveLinkedRows = (
-  store: Store,
   db: DatabaseBlockModel,
   rowId: string,
   propertyId: string
-): { target: DatabaseBlockModel; rowIds: string[] } | undefined => {
+): { target: DatabaseBlockModel; rowIds: readonly string[] } | undefined => {
   const column = getColumn(db, propertyId);
-  if (!column) return undefined;
-
-  if (column.type === RELATION_TYPE) {
-    const data = column.data as Partial<RelationPropertyData>;
-    const target = getDatabase(store, data.targetDatabaseId);
-    if (!target) return undefined;
-    const stored = readStoredCell(db, rowId, propertyId);
-    const ids = Array.isArray(stored) ? (stored as string[]) : [];
-    // Drop ids whose row has since been deleted, so callers never have to.
-    const live = new Set(target.children.map(row => row.id));
-    return { target, rowIds: ids.filter(id => live.has(id)) };
+  if (column?.type === RELATION_TYPE) {
+    const links = relationLinks$(db, propertyId).value;
+    return (
+      links && { target: links.target, rowIds: links.forward.get(rowId) ?? [] }
+    );
   }
 
-  if (column.type === REVERSE_RELATION_TYPE) {
-    const data = column.data as Partial<ReverseRelationPropertyData>;
-    const source = getDatabase(store, data.sourceDatabaseId);
-    const sourcePropertyId = data.sourcePropertyId;
-    if (!source || !sourcePropertyId) return undefined;
-    // Only answer while the pairing still holds. If the owning relation was
-    // deleted or now points somewhere else, the ids it stores are not rows of
-    // this database, and listing them would show links that no longer exist.
-    const sourceColumn = getColumn(source, sourcePropertyId);
-    if (
-      sourceColumn?.type !== RELATION_TYPE ||
-      (sourceColumn.data as Partial<RelationPropertyData>).targetDatabaseId !==
-        db.id
-    ) {
-      return undefined;
-    }
-    const rowIds = source.children
-      .filter(row => {
-        const stored = readStoredCell(source, row.id, sourcePropertyId);
-        return Array.isArray(stored) && stored.includes(rowId);
-      })
-      .map(row => row.id);
-    return { target: source, rowIds };
-  }
-
-  return undefined;
+  const source = reverseRelationSource(column);
+  if (!source) return undefined;
+  const sourceDb = getDatabase(db.store, source.sourceDatabaseId);
+  if (!sourceDb) return undefined;
+  // Only answer while the pairing still holds. If the relation was deleted or
+  // now points somewhere else, its ids are not rows of this database.
+  const sourceLinks = relationLinks$(sourceDb, source.sourcePropertyId).value;
+  if (sourceLinks?.target !== db) return undefined;
+  return { target: sourceDb, rowIds: sourceLinks.backward.get(rowId) ?? [] };
 };
 
-/** Ids still stored on a relation cell that no longer resolve to a row. */
-export const findOrphanIds = (
-  store: Store,
-  db: DatabaseBlockModel,
-  rowId: string,
-  propertyId: string
-): string[] => {
-  const column = getColumn(db, propertyId);
-  if (!column || column.type !== RELATION_TYPE) return [];
-  const target = getDatabase(
-    store,
-    (column.data as Partial<RelationPropertyData>).targetDatabaseId
-  );
-  const stored = readStoredCell(db, rowId, propertyId);
-  const ids = Array.isArray(stored) ? (stored as string[]) : [];
-  if (!target) return ids;
-  const live = new Set(target.children.map(row => row.id));
-  return ids.filter(id => !live.has(id));
-};
-
+/** Whether `column` is the reverse of the relation `sourcePropertyId`. */
 const isReverseOf = (
-  column: { type: string; data: unknown },
-  source: DatabaseBlockModel,
+  column: ColumnDataType,
+  sourceDatabaseId: string,
   sourcePropertyId: string
-) => {
-  if (column.type !== REVERSE_RELATION_TYPE) return false;
-  const data = column.data as Partial<ReverseRelationPropertyData>;
+): boolean => {
+  const source = reverseRelationSource(column);
   return (
-    data?.sourcePropertyId === sourcePropertyId &&
-    data.sourceDatabaseId === source.id
+    source?.sourceDatabaseId === sourceDatabaseId &&
+    source.sourcePropertyId === sourcePropertyId
   );
+};
+
+/** The reverse property paired with a relation, and the database it is on. */
+export const findReverseProperty = (
+  db: DatabaseBlockModel,
+  propertyId: string
+): { db: DatabaseBlockModel; column: ColumnDataType } | undefined => {
+  const target = getDatabase(
+    db.store,
+    relationTargetId(getColumn(db, propertyId))
+  );
+  const column = target?.props.columns$.value.find(c =>
+    isReverseOf(c, db.id, propertyId)
+  );
+  return target && column ? { db: target, column } : undefined;
 };
 
 /**
@@ -130,7 +95,7 @@ export const ensureReverseProperty = (
   ) => void
 ): void => {
   const already = target.props.columns$.value.some(column =>
-    isReverseOf(column, source, sourcePropertyId)
+    isReverseOf(column, source.id, sourcePropertyId)
   );
   if (already) return;
   const name = source.props.title$.value.toString() || 'Related';
@@ -151,6 +116,6 @@ export const removeReverseProperty = (
   target: DatabaseBlockModel
 ): void => {
   target.props.columns$.value
-    .filter(column => isReverseOf(column, source, sourcePropertyId))
+    .filter(column => isReverseOf(column, source.id, sourcePropertyId))
     .forEach(column => deleteColumn(target, column.id));
 };

@@ -89,7 +89,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
     store.addBlock('affine:paragraph', { text: new Text(text) }, db.id);
   const stored = (db: DatabaseBlockModel, rowId: string, columnId: string) =>
     db.props.cells[rowId]?.[columnId]?.value as string[] | undefined;
-  const reverseOf = () => findReverseProperty(store, projects, relationId);
+  const reverseOf = () => findReverseProperty(projects, relationId);
   const reverseValue = (rowId: string) =>
     new DatabaseBlockDataSource(tasks).cellValueGet(
       rowId,
@@ -271,7 +271,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
         // Same set of links, read from either side.
         const fromA = new Set<string>();
         for (const row of projects.children) {
-          const linked = resolveLinkedRows(store, projects, row.id, relationId);
+          const linked = resolveLinkedRows(projects, row.id, relationId);
           for (const target of linked?.rowIds ?? []) {
             fromA.add(`${row.id}->${target}`);
           }
@@ -292,9 +292,7 @@ describe('relation column config and two-way edits (spec 0002)', () => {
       updateCell(projects, p1, { columnId: relationId, value: [t1] });
       new DatabaseBlockDataSource(tasks).propertyDelete(reverseOf()!.column.id);
       expect(reverseOf()).toBeUndefined();
-      expect(
-        resolveLinkedRows(store, projects, p1, relationId)?.rowIds
-      ).toEqual([t1]);
+      expect(resolveLinkedRows(projects, p1, relationId)?.rowIds).toEqual([t1]);
     });
   });
 
