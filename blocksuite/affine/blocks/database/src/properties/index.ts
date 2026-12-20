@@ -27,7 +27,6 @@ export {
   setReverseLinks,
   toggleReverseLink,
 } from './relation/edit.js';
-export * from './relation/i18n.js';
 export {
   type PropertyDependant,
   propertyDependants,

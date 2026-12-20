@@ -138,7 +138,7 @@ describe('database relations (same doc)', () => {
     setCell(projects, p2, relationId, [t3]);
   });
 
-  describe('AC1 relation', () => {
+  describe('relation', () => {
     test('resolves to the stored rows of the target database', () => {
       const linked = resolveLinkedRows(projects, p1, relationId);
       expect(linked?.target.id).toBe(tasks.id);
@@ -163,7 +163,7 @@ describe('database relations (same doc)', () => {
     });
   });
 
-  describe('AC2 reverse relation', () => {
+  describe('reverse relation', () => {
     test('adds exactly one reverse property, also when asked twice', () => {
       addReverse();
       const reverse = addReverse();
@@ -191,7 +191,7 @@ describe('database relations (same doc)', () => {
     });
   });
 
-  describe('AC3 pairing', () => {
+  describe('pairing', () => {
     test('deleting the relation deletes its reverse property', () => {
       addReverse();
       new DatabaseBlockDataSource(projects).propertyDelete(relationId);
@@ -214,7 +214,7 @@ describe('database relations (same doc)', () => {
     });
   });
 
-  describe('AC4 rollup', () => {
+  describe('rollup', () => {
     const rollup = (
       calc: string,
       targetPropertyId: string,
@@ -283,7 +283,7 @@ describe('database relations (same doc)', () => {
     });
   });
 
-  describe('AC5 filtered relation', () => {
+  describe('filtered relation', () => {
     const filtered = (
       condition: string,
       targetPropertyId: string,
@@ -329,7 +329,7 @@ describe('database relations (same doc)', () => {
     });
   });
 
-  describe('AC6/AC7 feature flag', () => {
+  describe('feature flag', () => {
     const offered = (db: DatabaseBlockModel) =>
       new DatabaseBlockDataSource(db).propertyMetas$.value.map(m => m.type);
     const relationTypes = [

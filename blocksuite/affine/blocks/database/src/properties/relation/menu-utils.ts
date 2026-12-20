@@ -9,16 +9,16 @@ import { html } from 'lit';
 
 import { DatabaseBlockModelKey } from '../../context/database-model.js';
 import { EditorHostKey } from '../../context/host-context.js';
+import { type DatabaseT, databaseT } from '../../i18n.js';
 import { relationMenuPostfixStyle } from './cell-renderer-css.js';
 import { RELATION_TYPE, REVERSE_RELATION_TYPE } from './data.js';
-import { type RelationT, relationT } from './i18n.js';
 import { linkedDatabaseOf } from './resolve.js';
 
 /** What a property menu of the relation feature works on. */
 export type RelationMenuContext = {
   std: BlockStdScope;
   db: DatabaseBlockModel;
-  t: RelationT;
+  t: DatabaseT;
 };
 
 export const relationMenuContext = (
@@ -27,7 +27,7 @@ export const relationMenuContext = (
   const std = property.view.serviceGet(EditorHostKey)?.std;
   const db = property.view.serviceGet(DatabaseBlockModelKey);
   if (!std || !db) return undefined;
-  return { std, db, t: relationT(std) };
+  return { std, db, t: databaseT(std) };
 };
 
 /** The relation and reverse relation properties a rollup or filter can walk. */

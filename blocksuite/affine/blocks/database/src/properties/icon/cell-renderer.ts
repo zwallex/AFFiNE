@@ -7,7 +7,7 @@ import type { EditorHost } from '@blocksuite/std';
 import { html } from 'lit';
 
 import { EditorHostKey } from '../../context/host-context.js';
-import { relationT } from '../relation/i18n.js';
+import { databaseT } from '../../i18n.js';
 import {
   iconButtonStyle,
   iconCellStyle,
@@ -85,10 +85,10 @@ export class IconCell extends BaseCellRenderer<IconValue, string> {
       type="button"
       tabindex="-1"
       class="${glyph ? iconGlyphStyle : iconEmptyStyle} ${iconButtonStyle}"
-      aria-label="${relationT(this.std)(
+      aria-label="${databaseT(this.std)(
         glyph
-          ? 'com.affine.database.relation.icon.change'
-          : 'com.affine.database.relation.icon.add'
+          ? 'com.affine.database.row-icon.change'
+          : 'com.affine.database.row-icon.add'
       )}"
       @click="${this.openPicker}"
     >

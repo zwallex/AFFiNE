@@ -7044,17 +7044,33 @@ export function useAFFiNEI18N(): {
       */
     ["com.affine.database.relation.filter.condition"](): string;
     /**
+      * `Is checked`
+      */
+    ["com.affine.database.relation.filter.condition.isChecked"](): string;
+    /**
+      * `Is unchecked`
+      */
+    ["com.affine.database.relation.filter.condition.isUnchecked"](): string;
+    /**
+      * `Is empty`
+      */
+    ["com.affine.database.relation.filter.condition.isEmpty"](): string;
+    /**
+      * `Is not empty`
+      */
+    ["com.affine.database.relation.filter.condition.isNotEmpty"](): string;
+    /**
       * `Value`
       */
     ["com.affine.database.relation.filter.value"](): string;
     /**
       * `Add icon`
       */
-    ["com.affine.database.relation.icon.add"](): string;
+    ["com.affine.database.row-icon.add"](): string;
     /**
       * `Change icon`
       */
-    ["com.affine.database.relation.icon.change"](): string;
+    ["com.affine.database.row-icon.change"](): string;
     /**
       * `Todo Block Query`
       */

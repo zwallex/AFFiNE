@@ -3,8 +3,8 @@ import { html, type TemplateResult } from 'lit';
 
 import { DatabaseBlockModelKey } from '../../context/database-model.js';
 import { EditorHostKey } from '../../context/host-context.js';
+import { databaseT } from '../../i18n.js';
 import { isRelationFeatureEnabled } from '../relation/feature.js';
-import { relationT } from '../relation/i18n.js';
 import { iconButtonStyle } from './cell-renderer-css.js';
 import { openIconPicker } from './open-picker.js';
 import { setRowIcon } from './row-icon.js';
@@ -56,7 +56,7 @@ export const renderRowIconButton = (
   return html`<button
     type="button"
     class="${className} ${iconButtonStyle}"
-    aria-label="${relationT(std)('com.affine.database.relation.icon.change')}"
+    aria-label="${databaseT(std)('com.affine.database.row-icon.change')}"
     @pointerdown="${stopPress}"
     @keydown="${stopActivationKeys}"
     @click="${pick}"

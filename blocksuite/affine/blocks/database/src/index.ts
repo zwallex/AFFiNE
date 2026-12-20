@@ -6,6 +6,7 @@ export * from './data-source';
 export * from './database-block';
 export * from './detail-panel/block-renderer';
 export * from './detail-panel/note-renderer';
+export { DATABASE_I18N_KEYS, type DatabaseI18nKey, databaseT } from './i18n.js';
 export * from './properties';
 export * from './properties/rich-text/cell-renderer';
 export * from './selection.js';
