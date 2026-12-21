@@ -42,5 +42,6 @@ The upstream workflows (`build-test.yml`, `release*.yml`, `copilot-*.yml`, `buil
 - Base: the upstream server image (`ghcr.io/toeverything/affine:canary` by default, pinned by digest per run). Only `/app/static` is replaced with the fork's web and mobile builds; the admin panel stays upstream.
 - Why not a full build: the server's native module needs upstream license keys at compile time. Without them a self-hosted server allows 0 seats and 0 storage.
 - The frontend version is set to the base image's version. The run summary names the base digest.
+- The image sets `AFFINE_ENV=dev`, because a canary base gives the frontend a date version (`YYYY.M.D-canary.N`) that the server rejects outside the canary namespace: realtime requests fail, doc sync never finishes and the quota does not load. Side effects: GraphQL errors carry stack traces, phones get the mobile UI, the release channel reads `canary`. The server also rejects a canary client version older than 62 days, so rebuild the image at least every two months.
 - Limit: this only works while the fork changes frontend code. A backend change needs a full build again.
 - Another base (e.g. a stable tag): run the workflow by hand with `base-image`. Pull requests that touch the image build it without pushing.

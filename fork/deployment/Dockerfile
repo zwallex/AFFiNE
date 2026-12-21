@@ -7,6 +7,12 @@
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
+# The canary base gives the frontend a date version (e.g. 2026.12.20-canary.903).
+# The server accepts such client versions only in the canary namespace and
+# otherwise rejects realtime requests and doc sync (UnsupportedClientVersion).
+# A compose file can still override it.
+ENV AFFINE_ENV=dev
+
 # Keep the upstream admin panel, replace everything else in /app/static.
 RUN find /app/static -mindepth 1 -maxdepth 1 ! -name admin -exec rm -rf {} +
 
